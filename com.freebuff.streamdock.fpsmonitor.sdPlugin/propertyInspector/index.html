@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FPS Monitor</title>
+  <link rel="stylesheet" href="pi.css">
+</head>
+<body>
+  <header class="header">
+    <img class="app-icon" src="../static/plugin-icon.png" alt="">
+    <div class="header-text">
+      <div class="eyebrow">FPS MONITOR <span class="pill">FREE</span></div>
+      <h1>FPS Graph</h1>
+      <p class="sub">Live FPS and a graph in one deck key.</p>
+    </div>
+  </header>
+
+  <section class="card live-card" aria-labelledby="liveTitle">
+    <div class="card-head">
+      <h2 id="liveTitle">Live</h2>
+      <span class="state-pill" id="statePill">CONNECTING</span>
+    </div>
+    <div class="live-top">
+      <div class="live-number">
+        <span id="liveFps">—</span><span class="unit">FPS</span>
+      </div>
+      <div class="live-meta">
+        <div class="process" id="processLine">No game yet</div>
+        <div class="source" id="sourceLine">Source: —</div>
+      </div>
+    </div>
+    <canvas id="liveGraph" class="live-graph" aria-label="Live FPS history graph"></canvas>
+    <div class="stats">
+      <div class="stat">
+        <span class="stat-label">1% low</span>
+        <span class="stat-value" id="statLow">—</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Frame time</span>
+        <span class="stat-value" id="statFrame">—</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Key span</span>
+        <span class="stat-value" id="statSpan">30 s</span>
+      </div>
+    </div>
+    <div class="message hidden" id="stateMessage" role="status"></div>
+    <div class="actions hidden" id="actionRow">
+      <button type="button" class="btn" id="retryBtn">Retry capture</button>
+      <button type="button" class="btn" id="pmBtn">Get PresentMon</button>
+      <button type="button" class="btn" id="rtssBtn">Get RTSS</button>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="displayTitle">
+    <div class="card-head">
+      <h2 id="displayTitle">Key display</h2>
+    </div>
+    <div class="row two">
+      <div class="field">
+        <label for="source">FPS source</label>
+        <select id="source">
+          <option value="auto">Auto (RTSS, else PresentMon)</option>
+          <option value="rtss">RivaTuner (RTSS)</option>
+          <option value="presentmon">PresentMon</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="span">Graph time</label>
+        <select id="span">
+          <option value="15">15 seconds</option>
+          <option value="30">30 seconds</option>
+          <option value="60">60 seconds</option>
+        </select>
+      </div>
+    </div>
+    <div class="row two">
+      <div class="field">
+        <label for="style">Graph style</label>
+        <select id="style">
+          <option value="area">Filled area</option>
+          <option value="line">Line</option>
+          <option value="bars">Bars</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="theme">Colour</label>
+        <select id="theme">
+          <option value="mint">Mint</option>
+          <option value="cyan">Cyan</option>
+          <option value="amber">Amber</option>
+          <option value="violet">Violet</option>
+          <option value="rose">Rose</option>
+          <option value="white">White</option>
+        </select>
+      </div>
+    </div>
+    <div class="row two">
+      <div class="field">
+        <label for="scale">FPS scale</label>
+        <select id="scale">
+          <option value="auto">Auto</option>
+          <option value="60">60</option>
+          <option value="90">90</option>
+          <option value="120">120</option>
+          <option value="144">144</option>
+          <option value="165">165</option>
+          <option value="240">240</option>
+          <option value="360">360</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="lowFps">Low FPS colour below</label>
+        <div class="input-suffix">
+          <input type="number" id="lowFps" min="0" max="240" step="1" value="30" inputmode="numeric">
+          <span>FPS</span>
+        </div>
+      </div>
+    </div>
+    <p class="hint">Set the low FPS value to 0 to turn the red warning colour off.</p>
+  </section>
+
+  <section class="card" aria-labelledby="gameTitle">
+    <div class="card-head">
+      <h2 id="gameTitle">Game &amp; capture</h2>
+    </div>
+    <div class="field">
+      <label for="process">Process name</label>
+      <input type="text" id="process" maxlength="80" spellcheck="false" autocomplete="off" placeholder="Automatic (busiest game)">
+      <p class="hint">Leave empty to follow the busiest app automatically. To pick one game, type its process name, for example <code>cs2.exe</code> or <code>ForzaHorizon5.exe</code>.</p>
+    </div>
+    <div class="field">
+      <label for="pmPath">PresentMon path (optional)</label>
+      <input type="text" id="pmPath" maxlength="400" spellcheck="false" autocomplete="off" placeholder="Use the bundled PresentMon">
+      <p class="hint">The plugin includes PresentMon 2.6.1. Only set a path if you want to use another copy. PresentMon needs Stream Controller to run as administrator, or your user in the Windows <em>Performance Log Users</em> group.</p>
+    </div>
+  </section>
+
+  <p class="footer-note">Press the deck key to switch between 15, 30 and 60 seconds. If capture has an error, press the key to retry. FPS Monitor is not affiliated with Intel, RivaTuner, Soomfon or Mirabox.</p>
+
+  <script src="pi.js"></script>
+</body>
+</html>

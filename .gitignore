@@ -1,0 +1,22 @@
+# Freebuff Desktop project metadata (local chat state)
+.freebuff/
+
+# Dependencies (not needed at runtime)
+node_modules/
+
+# Python build cache
+__pycache__/
+*.pyc
+
+# Logs
+*.log
+**/plugin/log/
+
+# Local environment files and secrets
+.env
+.env.local
+.env.*.local
+
+# OS and editor files
+.DS_Store
+Thumbs.db

@@ -1,0 +1,59 @@
+{
+  "SDKVersion": 3,
+  "UUID": "com.freebuff.streamdock.fpsmonitor",
+  "Author": "Freebuff",
+  "Name": "FPS Monitor",
+  "Description": "Live FPS number and history graph in one key. Uses RivaTuner (RTSS) shared memory or the bundled Intel PresentMon, with automatic game detection and a low FPS warning colour.",
+  "Category": "FPS Monitor",
+  "Icon": "static/plugin-icon.png",
+  "CategoryIcon": "static/category-icon.png",
+  "Version": "1.0.0",
+  "URL": "https://github.com/MeltdownCore/streamdock-fps-monitor",
+  "CodePath": "plugin/index.js",
+  "CodePathWin": "plugin/index.js",
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Software": {
+    "MinimumVersion": "3.10.188.226"
+  },
+  "Nodejs": {
+    "Version": "20"
+  },
+  "Actions": [
+    {
+      "UUID": "com.freebuff.streamdock.fpsmonitor.fps",
+      "Name": "FPS Graph",
+      "Tooltip": "Shows live FPS and a graph in one key. Press to switch between 15, 30 and 60 seconds. After a capture error, press to retry.",
+      "Icon": "static/action-icon.png",
+      "PropertyInspectorPath": "propertyInspector/index.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "DisableAutomaticStates": true,
+      "SupportedInMultiActions": false,
+      "Settings": {
+        "source": "auto",
+        "process": "",
+        "span": 30,
+        "scale": "auto",
+        "style": "area",
+        "theme": "mint",
+        "lowFps": 30,
+        "presentmonPath": ""
+      },
+      "States": [
+        {
+          "Image": "static/tile.png",
+          "ShowTitle": false,
+          "TitleAlignment": "middle",
+          "FontSize": "8"
+        }
+      ]
+    }
+  ]
+}

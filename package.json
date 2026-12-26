@@ -1,0 +1,12 @@
+{
+  "name": "streamdock-fps-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FPS monitor with a live graph in one key, for Soomfon Stream Controller XF-CN001 (15-key Stream Dock) and Stream Controller",
+  "license": "MIT",
+  "scripts": {
+    "assets": "python tools/make_assets.py",
+    "build": "python tools/build.py",
+    "test": "node tools/selftest.js"
+  }
+}
