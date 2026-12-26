@@ -1,8 +1,9 @@
 # RTSS shared memory reader for FPS Monitor.
 # Opens RTSSSharedMemoryV2 (no admin rights needed), reads the frame window
 # for each hooked process and prints one JSON line per poll.
+# Also reports the process of the foreground window (no admin rights needed).
 # Emits {"type":"status","status":"ok"|"not_running"|"error"} and
-#       {"type":"apps","apps":[{"name","pid","fps","frameTimeMs","time1"}]}.
+#       {"type":"apps","apps":[{"name","pid","fps","frameTimeMs"}],"foreground":"game.exe"}.
 param(
   [int]$IntervalMs = 500,
   [int]$DurationMs = 0
@@ -23,6 +24,17 @@ public static class FpsMonRtss {
   public static extern bool CloseHandle(IntPtr handle);
   [DllImport("kernel32.dll")]
   public static extern uint GetTickCount();
+  [DllImport("user32.dll")]
+  public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")]
+  public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+  public static int GetForegroundPid() {
+    IntPtr h = GetForegroundWindow();
+    if (h == IntPtr.Zero) return 0;
+    uint pid = 0;
+    GetWindowThreadProcessId(h, out pid);
+    return (int)pid;
+  }
   public static byte[] Read(int size) {
     if (size <= 0 || size > 33554432) return null;
     IntPtr h = OpenFileMapping(0x0004, false, "RTSSSharedMemoryV2");
@@ -63,6 +75,14 @@ while ($true) {
   $status = 'ok'
   $message = ''
   $apps = @()
+  $fg = ''
+  try {
+    $fgPid = [FpsMonRtss]::GetForegroundPid()
+    if ($fgPid -gt 4) {
+      $fgProc = [System.Diagnostics.Process]::GetProcessById($fgPid)
+      if ($fgProc -and $fgProc.ProcessName) { $fg = $fgProc.ProcessName + '.exe' }
+    }
+  } catch { $fg = '' }
   try {
     $hdr = [FpsMonRtss]::Read(36)
     if ($null -eq $hdr) {
@@ -120,9 +140,9 @@ while ($true) {
     $lastStatus = $status
   }
   if ($status -eq 'ok') {
-    Write-JsonLine @{ type = 'apps'; apps = $apps }
+    Write-JsonLine @{ type = 'apps'; apps = $apps; foreground = $fg }
   } else {
-    Write-JsonLine @{ type = 'apps'; apps = @() }
+    Write-JsonLine @{ type = 'apps'; apps = @(); foreground = $fg }
   }
   Start-Sleep -Milliseconds $IntervalMs
 }

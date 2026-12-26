@@ -1,8 +1,8 @@
 @echo off
 setlocal EnableExtensions
-title FPS Monitor 1.0.0 - Installer
+title FPS Monitor 1.0.1 - Installer
 
-set "FM_VERSION=1.0.0"
+set "FM_VERSION=1.0.1"
 set "FM_ZIP=%~dp0release\FPS-Monitor-Plugin.zip"
 set "FM_STAGE=%TEMP%\FPS-Monitor-Install-%FM_VERSION%"
 set "FM_DEST=%APPDATA%\HotSpot\StreamDock\plugins"

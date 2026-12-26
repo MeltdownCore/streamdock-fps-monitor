@@ -112,6 +112,7 @@ const rtss = {
   readable: false,
   apps: [],
   appsAt: 0,
+  foreground: '', // canonical process name of the window in front, for example robloxplayerbeta.exe
 };
 
 function clampSize(v) {
@@ -124,20 +125,45 @@ function anyContext(pred) {
   for (const ctx of contexts.values()) if (pred(ctx.settings)) return true;
   return false;
 }
+// The PowerShell helper runs in every mode: it reads RTSS shared memory (when
+// available) and reports the app in front, which Auto uses to choose a source.
 function wantedRtss() {
-  return anyContext((s) => s.source === 'auto' || s.source === 'rtss');
+  return contexts.size > 0;
 }
+
+function rtssFreshApps(now) {
+  if (!rtss.readable || !rtss.appsAt || (now - rtss.appsAt) > 2500) return [];
+  return rtss.apps.filter((a) => a && a.fps > 0 && Number.isFinite(a.fps));
+}
+
+function foregroundApp() {
+  const fg = E.canonicalApp(rtss.foreground || '');
+  return fg && !E.isExcluded(fg) ? fg : '';
+}
+
+// Auto: use RTSS when it has a usable app, or when no real app is in front.
+// Some games (for example Roblox) block RTSS hooks. When a real app is in
+// front and RTSS has no frames for it, Auto uses PresentMon instead.
+function autoUsesPresentMon() {
+  if (rtss.state === 'starting' && !rtss.readable) return false;
+  if (!rtss.readable) return true;
+  const now = Date.now();
+  const usable = rtssFreshApps(now).filter((a) => !E.isExcluded(a.name));
+  if (usable.length > 0) return false;
+  return !!foregroundApp();
+}
+
 function wantedPresentMon() {
   if (!contexts.size) return false;
   if (anyContext((s) => s.source === 'presentmon')) return true;
-  if (anyContext((s) => s.source === 'auto') && rtss.state !== 'starting' && !rtss.readable) return true;
+  if (anyContext((s) => s.source === 'auto') && autoUsesPresentMon()) return true;
   return false;
 }
 
 function providerFor(settings) {
   if (settings.source === 'presentmon') return 'presentmon';
   if (settings.source === 'rtss') return 'rtss';
-  return (rtss.readable || rtss.state === 'starting') ? 'rtss' : 'presentmon';
+  return autoUsesPresentMon() ? 'presentmon' : 'rtss';
 }
 
 function engineKeyFor(settings) {
@@ -278,13 +304,17 @@ function startRtss() {
   runner = new RtssRunner({
     scriptPath: RTSS_SCRIPT,
     testReader: process.env.FPSMON_RTSS_READER || '',
-    onApps(apps) {
+    onApps(apps, foreground) {
       if (rtss.runner !== runner) return;
+      rtss.foreground = E.canonicalApp(foreground || '');
       // The helper also sends empty app lists while RTSS is missing. Only a
       // prior "ok" status makes the shared memory readable.
-      if (rtss.state !== 'ok' || !rtss.readable) return;
-      rtss.apps = Array.isArray(apps) ? apps : [];
-      rtss.appsAt = Date.now();
+      if (rtss.state === 'ok' && rtss.readable) {
+        rtss.apps = Array.isArray(apps) ? apps : [];
+        rtss.appsAt = Date.now();
+      }
+      // A new foreground app or RTSS app list can change the Auto provider.
+      ensureProviders();
     },
     onStatus(status, message) {
       if (rtss.runner !== runner) return;
@@ -317,6 +347,7 @@ function stopRtss() {
   rtss.readable = false;
   rtss.apps = [];
   rtss.appsAt = 0;
+  rtss.foreground = '';
 }
 
 function resetRtssError() {
@@ -409,23 +440,23 @@ function tick() {
   for (const ctx of contexts.values()) {
     const { provider, filter } = engineKeyFor(ctx.settings);
     const eng = getEngine(provider, filter);
-    if (provider === 'rtss') {
-      const fresh = rtss.readable && rtss.appsAt && (now - rtss.appsAt) <= 2500;
-      const apps = fresh
-        ? rtss.apps.filter((a) => a && a.fps > 0 && Number.isFinite(a.fps)).map((a) => ({
-            name: a.name,
-            pid: a.pid,
-            fps: a.fps,
-            frameTimeMs: a.frameTimeMs || (1000 / a.fps),
-            low1: null,
-            lastSeen: now,
-          }))
-        : [];
-      eng.select(apps, filter, now);
-    } else {
-      eng.select(eng.listApps(now), filter, now);
-    }
-    eng.recordSample(eng.current ? eng.current.fps : 0, now);
+    const explicit = E.canonicalApp(ctx.settings.process || '');
+    const preferred = explicit || foregroundApp();
+    const apps = provider === 'rtss'
+      ? rtssFreshApps(now).map((a) => ({
+          name: a.name,
+          pid: a.pid,
+          fps: a.fps,
+          frameTimeMs: a.frameTimeMs || (1000 / a.fps),
+          low1: null,
+          lastSeen: now,
+        }))
+      : eng.listApps(now);
+    let picked = eng.select(apps, preferred, now);
+    // The app in front may have no frames in this source (for example RTSS
+    // cannot hook Roblox). In automatic mode fall back to the busiest app.
+    if (!picked && !explicit && preferred) picked = eng.select(apps, '', now);
+    eng.recordSample(picked ? picked.fps : 0, now);
   }
   for (const [context, ctx] of contexts) renderContext(context, ctx, now);
   broadcastStatus();
@@ -442,7 +473,7 @@ function buildStatus(context) {
       type: 'status', version: VERSION, keyContext: '', state: 'stopped', detail: '',
       provider: 'presentmon', sourceLabel: 'PresentMon', fps: null, low1: null, frameTimeMs: null,
       process: '', history: new Array(60).fill(null), settings: E.normalizeSettings({}),
-      rtss: { state: rtss.state, readable: rtss.readable },
+      rtss: { state: rtss.state, readable: rtss.readable, foreground: rtss.foreground || '' },
       presentmon: { state: pm.state, path: pm.path || '', bundled: fs.existsSync(path.join(PLUGIN_ROOT, 'bin', 'PresentMon.exe')) },
       presentmonReleaseUrl: PRESENTMON_RELEASES,
     };
@@ -461,7 +492,7 @@ function buildStatus(context) {
     process: active ? eng.current.name : '',
     history: eng.series(60),
     settings,
-    rtss: { state: rtss.state, readable: rtss.readable },
+    rtss: { state: rtss.state, readable: rtss.readable, foreground: rtss.foreground || '' },
     presentmon: { state: pm.state, path: pm.path || '', bundled: fs.existsSync(path.join(PLUGIN_ROOT, 'bin', 'PresentMon.exe')) },
     presentmonReleaseUrl: PRESENTMON_RELEASES,
   };

@@ -72,7 +72,7 @@ class RtssRunner {
       try { msg = JSON.parse(line); } catch (_) { continue; }
       if (!msg || typeof msg !== 'object') continue;
       if (msg.type === 'status') this.onStatus(String(msg.status || 'error'), String(msg.message || ''));
-      else if (msg.type === 'apps') this.onApps(Array.isArray(msg.apps) ? msg.apps : []);
+      else if (msg.type === 'apps') this.onApps(Array.isArray(msg.apps) ? msg.apps : [], typeof msg.foreground === 'string' ? msg.foreground : '');
     }
   }
 

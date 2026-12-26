@@ -1,32 +1,33 @@
-# FPS Monitor 1.0.0
+# FPS Monitor 1.0.1
 
-First release of **FPS Monitor** — a free Stream Dock / Stream Controller plugin that shows live FPS, the game process name and a rolling FPS graph in one deck key.
+Fixes the wrong reading in Roblox, where the key showed `CefViewWing.exe` at about 4 FPS instead of the game.
 
-Made for the Soomfon Stream Controller XF-CN001_2E0B Black (15-key Stream Dock) and the Stream Controller app. One key is enough; the other keys keep your own actions.
+## What changed
 
-## Highlights
+- **`CefViewWing.exe` is now ignored.** It is the Roblox web-view helper, not the game. Roblox blocks RTSS hooks, so RTSS reports only this helper at a few FPS. The plugin now ignores it, and also ignores other web-view helpers and crash handlers (`steamwebhelper.exe`, `robloxcrashhandler.exe`, `crashpad_handler.exe`, `werfault.exe`, `gameoverlayui.exe`).
+- **Auto source now follows the game in front.** The helper reports the foreground window process. Auto uses RTSS when RTSS has a usable app. If a real app is in front and RTSS has no frames for it (Roblox), Auto switches to PresentMon.
+- **Automatic game selection now follows the app in front** for both sources, then falls back to the busiest usable app.
+- **Clearer ADMIN text** for games that block RTSS hooks, such as Roblox.
 
-- **One key**: big FPS number, process name, source badge and a history graph, drawn as an SVG key face.
-- **Two FPS sources**:
-  - RivaTuner Statistics Server (RTSS) shared memory — no administrator rights needed.
-  - Bundled Intel PresentMon 2.6.1 console app — no RTSS needed; Stream Controller must run as administrator (or your user must be in the Windows *Performance Log Users* group).
-  - **Auto** default: RTSS when readable, otherwise PresentMon.
-- **Automatic game selection**, or type a process name to follow one game.
-- **Graph options**: 15/30/60 second window, area/line/bars, six colours, fixed or automatic scale, low FPS warning colour.
-- **Settings panel** with live FPS, 1% low, frame time, sparkline and clear help for each error state.
-- **Key press**: cycles the graph time 15 → 30 → 60 seconds; retries capture in an error state.
-- **Clear states on the key**: `ADMIN`, `NO PM`, `RTSS`, `ERROR`, `Waiting for game`, `Starting capture`.
+## Roblox setup
+
+Roblox needs PresentMon, so Stream Controller must run as administrator.
+
+1. Quit Stream Controller completely, including the tray icon.
+2. Right-click the Stream Controller shortcut and choose **Run as administrator**.
+3. Start Stream Controller. Leave **FPS source** on **Auto** (or set it to **PresentMon**).
+4. Start Roblox. The key shows `RobloxPlayerBeta…` and the real FPS with the `PM` badge.
+
+If Stream Controller is not elevated and Roblox is in front, the key shows `ADMIN` with the hint "Run app as admin" instead of a wrong FPS.
 
 ## Install
 
 1. Quit Stream Controller completely, including the tray icon.
 2. Download **`Install-FPS-Monitor.bat`** from this release and double-click it. It downloads `FPS-Monitor-Plugin.zip` for this version (or uses a local copy next to it), checks the version and installs the plugin into `%APPDATA%\HotSpot\StreamDock\plugins\com.freebuff.streamdock.fpsmonitor.sdPlugin`.
-3. Start Stream Controller again.
-4. Drag **FPS Graph** from the **FPS Monitor** category onto one key.
+3. Start Stream Controller again (as administrator for Roblox / PresentMon).
+4. Drag **FPS Graph** from the **FPS Monitor** category onto one key if it is not there already.
 
 Manual install: extract `FPS-Monitor-Plugin.zip` into `%APPDATA%\HotSpot\StreamDock\plugins\` and restart Stream Controller.
-
-> **PresentMon needs administrator rights.** If the key shows `ADMIN`, quit Stream Controller, start it with **Run as administrator**, then press Retry capture (or the key). Or start RTSS with *Enable shared memory support* and keep the source on Auto.
 
 ## Files
 
@@ -35,7 +36,7 @@ Manual install: extract `FPS-Monitor-Plugin.zip` into `%APPDATA%\HotSpot\StreamD
 
 ## Notes and verification
 
-- Build validation passed; `node tools/selftest.js` passed **144 checks** (units, RTSS PowerShell helper smoke test, mock Stream Controller host with fake PresentMon and fake RTSS streams).
-- The bundled PresentMon 2.6.1 console binary was run without elevation here and correctly reported the administrator requirement; the plugin classifies it as `ADMIN`.
-- **Not tested in the real Stream Controller app or on physical hardware**, and RTSS was not installed here, so live RTSS shared memory and a real elevated PresentMon game capture were not observed. See the README for details.
+- Build validation passed; `node tools/selftest.js` passed **158 checks**, including new Roblox auto-source tests (`CefViewWing.exe` skipped, Auto switches to PresentMon, ADMIN state without admin rights).
+- On the test PC with Roblox and RTSS running: real RTSS shared memory listed only `CefViewWing.exe` at about 2.9 FPS, the helper reported foreground `RobloxPlayerBeta.exe`, and the bundled PresentMon 2.6.1 run as administrator captured `RobloxPlayerBeta.exe` at about 173 FPS.
+- The 1.0.1 plugin was **not tested inside the real Stream Controller app** here. The full path with Stream Controller running as administrator was not observed live. See the README for details.
 - Windows 10/11 only. Free under the MIT License. Not affiliated with Intel, RivaTuner/Guru3D, Soomfon, Mirabox or HotSpot.

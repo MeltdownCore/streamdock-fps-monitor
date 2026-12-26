@@ -61,7 +61,7 @@
       <div class="field">
         <label for="source">FPS source</label>
         <select id="source">
-          <option value="auto">Auto (RTSS, else PresentMon)</option>
+          <option value="auto">Auto (RTSS or PresentMon)</option>
           <option value="rtss">RivaTuner (RTSS)</option>
           <option value="presentmon">PresentMon</option>
         </select>
@@ -127,13 +127,13 @@
     </div>
     <div class="field">
       <label for="process">Process name</label>
-      <input type="text" id="process" maxlength="80" spellcheck="false" autocomplete="off" placeholder="Automatic (busiest game)">
-      <p class="hint">Leave empty to follow the busiest app automatically. To pick one game, type its process name, for example <code>cs2.exe</code> or <code>ForzaHorizon5.exe</code>.</p>
+      <input type="text" id="process" maxlength="80" spellcheck="false" autocomplete="off" placeholder="Automatic (game in front)">
+      <p class="hint">Leave empty to follow the game in front automatically. To pick one game, type its process name, for example <code>cs2.exe</code> or <code>RobloxPlayerBeta.exe</code>.</p>
     </div>
     <div class="field">
       <label for="pmPath">PresentMon path (optional)</label>
       <input type="text" id="pmPath" maxlength="400" spellcheck="false" autocomplete="off" placeholder="Use the bundled PresentMon">
-      <p class="hint">The plugin includes PresentMon 2.6.1. Only set a path if you want to use another copy. PresentMon needs Stream Controller to run as administrator, or your user in the Windows <em>Performance Log Users</em> group.</p>
+      <p class="hint">The plugin includes PresentMon 2.6.1. Only set a path if you want to use another copy. PresentMon needs Stream Controller to run as administrator, or your user in the Windows <em>Performance Log Users</em> group. Roblox blocks RTSS hooks, so Roblox needs PresentMon.</p>
     </div>
   </section>
 

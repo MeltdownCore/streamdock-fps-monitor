@@ -5,7 +5,7 @@
  * rolling history, scale and settings. No I/O here, so it can be tested.
  */
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const PLUGIN_ID = 'com.freebuff.streamdock.fpsmonitor';
 const ACTION_UUID = 'com.freebuff.streamdock.fpsmonitor.fps';
 
@@ -49,6 +49,12 @@ const SYSTEM_EXCLUDES = new Set([
   'wallpaper32.exe', 'wallpaper64.exe', 'livelywpf.exe',
   'obs64.exe', 'obs32.exe', 'streamlabs obs.exe',
   'msedgewebview2.exe', 'searchapp.exe', 'lockapp.exe', 'peopleexperiencehost.exe',
+  // Embedded web-view helpers, crash handlers and launchers. CefViewWing.exe
+  // is the Roblox UI web view: RTSS hooks it at a few FPS because Roblox
+  // blocks RTSS from hooking the game itself (RobloxPlayerBeta.exe).
+  'cefviewwing.exe', 'steamwebhelper.exe', 'robloxcrashhandler.exe',
+  'crashpad_handler.exe', 'werfault.exe', 'gameoverlayui.exe',
+  'searchui.exe', 'webviewhost.exe',
 ]);
 
 function basename(name) {
@@ -62,6 +68,10 @@ function canonicalApp(name) {
   let base = basename(name).toLowerCase();
   if (base && !base.endsWith('.exe') && !base.includes('.')) base += '.exe';
   return base;
+}
+
+function isExcluded(name) {
+  return SYSTEM_EXCLUDES.has(canonicalApp(name));
 }
 
 function normalizeProcess(value) {
@@ -361,6 +371,7 @@ module.exports = {
   WARN_COLOR,
   DEFAULT_SETTINGS,
   SYSTEM_EXCLUDES,
+  isExcluded,
   MAX_SAMPLES,
   FRAME_TTL_MS,
   WINDOW_MS,

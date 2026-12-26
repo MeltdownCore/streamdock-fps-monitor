@@ -130,6 +130,14 @@ function unitTests() {
   ok(cs.low1 === null || cs.low1 > 100, 'cs2 1% low reasonable');
   ok(eng.select(apps, '', t0 + 1000).name === 'cs2.exe', 'automatic select skips dwm.exe');
   ok(eng.select(apps, 'dwm.exe', t0 + 1000).name === 'dwm.exe', 'explicit process filter can pick dwm.exe');
+  ok(E.isExcluded('CefViewWing.exe'), 'CefViewWing.exe is an excluded web-view helper');
+  ok(!E.isExcluded('RobloxPlayerBeta.exe'), 'RobloxPlayerBeta.exe is not excluded');
+  const engX = new E.FpsEngine();
+  const robloxApps = [
+    { name: 'CefViewWing.exe', pid: 700, fps: 240, frameTimeMs: 4.2, lastSeen: t0 },
+    { name: 'RobloxPlayerBeta.exe', pid: 777, fps: 120, frameTimeMs: 8.3, lastSeen: t0 },
+  ];
+  eq(engX.select(robloxApps, '', t0 + 1000).name, 'robloxplayerbeta.exe', 'automatic select skips CefViewWing.exe');
   ok(eng.select(apps, 'missing.exe', t0 + 1000) === null, 'missing process gives no selection');
   ok(eng.current === null, 'current cleared when nothing selected');
   ok(eng.select(apps, '', t0 + 1000).name === 'cs2.exe', 'selects cs2 again');
@@ -218,7 +226,7 @@ function rtssHelperTest() {
   const script = path.join(BUNDLE, 'plugin', 'rtss-reader.ps1');
   ok(fs.existsSync(script), 'rtss-reader.ps1 exists in bundle');
   const text = fs.readFileSync(script, 'utf8');
-  for (const needle of ['RTSSSharedMemoryV2', 'OpenFileMapping', 'MapViewOfFile', 'GetTickCount', 'pid =', "'RTSS'", 'not_running']) {
+  for (const needle of ['RTSSSharedMemoryV2', 'OpenFileMapping', 'MapViewOfFile', 'GetTickCount', 'GetForegroundWindow', 'pid =', "'RTSS'", 'not_running']) {
     ok(text.includes(needle), `rtss-reader.ps1 contains ${needle}`);
   }
   let out = '';
@@ -237,6 +245,7 @@ function rtssHelperTest() {
   ok(status && (status.status === 'not_running' || status.status === 'ok'), 'helper reported a valid status');
   const apps = parsed.filter((p) => p.type === 'apps');
   ok(apps.length > 0 && Array.isArray(apps[0].apps), 'helper printed apps arrays');
+  ok(apps.length > 0 && typeof apps[0].foreground === 'string', 'helper printed the foreground process');
   summary('RTSS PowerShell helper compiles and reports missing RTSS');
 }
 
@@ -334,14 +343,23 @@ function copyBundleToTemp(tmpRoot) {
 const FAKE_PM_OK = `
 const header = 'Application,ProcessID,SwapChainAddress,Runtime,SyncInterval,PresentFlags,AllowsTearing,PresentMode,msInPresentAPI,msBetweenPresents,msUntilRenderComplete,msUntilDisplayed,msBetweenDisplayChange,msUntilNextFrame';
 process.stdout.write(header + '\\r\\n');
+const roblox = process.env.FPSMON_FAKE_PM_ROBLOX === '1';
 let n = 0;
 let next = Date.now();
 // Keep a steady 120 FPS schedule even when the OS timer granularity is ~15 ms.
 const timer = setInterval(() => {
   const now = Date.now();
   while (next <= now && n < 3000) {
-    process.stdout.write('cs2.exe,4321,0x1,D3D11,1,0,1,Hardware: Independent Flip,0.4,8.333,NA,NA,8.3,0.1\\r\\n');
-    if (n % 2 === 0) process.stdout.write('dwm.exe,100,0x2,D3D11,1,0,0,Composed: Flip,0.2,16.667,NA,NA,16.6,0.1\\r\\n');
+    if (roblox) {
+      process.stdout.write('RobloxPlayerBeta.exe,777,0x3,D3D11,1,0,1,Hardware: Independent Flip,0.4,8.333,NA,NA,8.3,0.1\\r\\n');
+      // Helper web view presenting much faster: must be ignored.
+      process.stdout.write('CefViewWing.exe,700,0x4,D3D11,1,0,0,Composed: Flip,0.5,4.1,NA,NA,4.1,0.1\\r\\n');
+      process.stdout.write('CefViewWing.exe,700,0x4,D3D11,1,0,0,Composed: Flip,0.5,4.2,NA,NA,4.2,0.1\\r\\n');
+      process.stdout.write('dwm.exe,100,0x2,D3D11,1,0,0,Composed: Flip,0.2,16.667,NA,NA,16.6,0.1\\r\\n');
+    } else {
+      process.stdout.write('cs2.exe,4321,0x1,D3D11,1,0,1,Hardware: Independent Flip,0.4,8.333,NA,NA,8.3,0.1\\r\\n');
+      if (n % 2 === 0) process.stdout.write('dwm.exe,100,0x2,D3D11,1,0,0,Composed: Flip,0.2,16.667,NA,NA,16.6,0.1\\r\\n');
+    }
     next += 8.333;
     n++;
   }
@@ -358,18 +376,26 @@ setTimeout(() => process.exit(6), 80);
 `;
 
 const FAKE_RTSS = `
-const okMode = process.env.FPSMON_FAKE_RTSS === 'ok';
+const mode = process.env.FPSMON_FAKE_RTSS || 'off';
+const fgEnv = process.env.FPSMON_FAKE_FOREGROUND || '';
 function send(o) { process.stdout.write(JSON.stringify(o) + '\\n'); }
 function loop() {
-  if (okMode) {
+  if (mode === 'ok') {
     send({ type: 'status', status: 'ok', message: '' });
-    send({ type: 'apps', apps: [
+    send({ type: 'apps', foreground: fgEnv || 'cs2.exe', apps: [
       { name: 'cs2.exe', pid: 4321, fps: 75.5, frameTimeMs: 13.25 },
+      { name: 'explorer.exe', pid: 100, fps: 60, frameTimeMs: 16.6 },
+    ] });
+  } else if (mode === 'roblox-rtss') {
+    // Roblox blocks RTSS hooks: only the web-view helper is hooked.
+    send({ type: 'status', status: 'ok', message: '' });
+    send({ type: 'apps', foreground: fgEnv || 'RobloxPlayerBeta.exe', apps: [
+      { name: 'CefViewWing.exe', pid: 700, fps: 3.2, frameTimeMs: 312.5 },
       { name: 'explorer.exe', pid: 100, fps: 60, frameTimeMs: 16.6 },
     ] });
   } else {
     send({ type: 'status', status: 'not_running', message: 'RTSS shared memory is not available.' });
-    send({ type: 'apps', apps: [] });
+    send({ type: 'apps', apps: [], foreground: fgEnv });
   }
   setTimeout(loop, 300);
 }
@@ -513,7 +539,7 @@ async function integrationTests(tmpRoot) {
     ok(t.child.exitCode === null, 'plugin still runs after key removal');
     ok(!fs.existsSync(path.join(t.pluginDir, 'plugin', 'log', 'plugin.log')) === false, 'plugin log is written inside the copied plugin folder');
     const logText = fs.readFileSync(path.join(t.pluginDir, 'plugin', 'log', 'plugin.log'), 'utf8');
-    ok(logText.includes('Starting FPS Monitor 1.0.0'), 'plugin log has start line');
+    ok(logText.includes(`Starting FPS Monitor ${E.VERSION}`), 'plugin log has start line');
     ok(!logText.includes(ROOT), 'plugin log does not contain the build machine path');
     ok(fs.existsSync(path.join(t.pluginDir, 'bin', 'PresentMon.exe')), 'bundled PresentMon present in copied plugin');
   } finally {
@@ -550,6 +576,58 @@ async function integrationTests(tmpRoot) {
     await t.close();
   }
   summary('Mock host: RTSS shared memory source works without PresentMon');
+
+  // ----- Auto: Roblox blocks RTSS hooks; helper app must not be shown -----
+  step('Mock host: Roblox on Auto uses PresentMon instead of the RTSS helper app');
+  t = await startPluginAndHost(tmpRoot, {
+    FPSMON_FAKE_PRESENTMON: fakePmOk,
+    FPSMON_RTSS_READER: fakeRtss,
+    FPSMON_FAKE_RTSS: 'roblox-rtss',
+    FPSMON_FAKE_FOREGROUND: 'RobloxPlayerBeta.exe',
+    FPSMON_FAKE_PM_ROBLOX: '1',
+  }, 'Roblox auto');
+  try {
+    t.host.send({ event: 'willAppear', action: ACTION, context: 'keyRB', payload: { settings: {}, width: 144, height: 144, controller: 'Keypad' } });
+    await waitFor(() => {
+      const img = t.lastImageSvg('keyRB');
+      return img.toLowerCase().includes('robloxplayerbeta') && />1[12][0-9]</.test(img) && img.includes('>PM<');
+    }, 8000, 'Roblox PresentMon key face');
+    const svgRb = t.lastImageSvg('keyRB');
+    ok(svgRb.toLowerCase().includes('robloxplayerbeta'), 'long Roblox process name is shown (shortened to fit)');
+    ok(!svgRb.toLowerCase().includes('cefviewwing'), 'CefViewWing.exe is not shown on the key');
+    t.host.send({ event: 'propertyInspectorDidAppear', action: ACTION, context: 'keyRB', payload: {} });
+    t.host.send({ event: 'sendToPlugin', action: ACTION, context: 'pi-uuid', payload: { type: 'getStatus', keyContext: 'keyRB' } });
+    const stRb = await t.host.waitFor((m) => m.event === 'sendToPropertyInspector' && m.payload && m.payload.type === 'status' && m.payload.state === 'ok' && m.payload.process === 'robloxplayerbeta.exe', 3000, 'Roblox ok status');
+    eq(stRb.payload.provider, 'presentmon', 'Auto uses PresentMon when RTSS only hooks the Roblox helper');
+    eq(stRb.payload.process, 'robloxplayerbeta.exe', 'Roblox is selected over CefViewWing');
+    near(stRb.payload.fps, 120, 8, 'Roblox FPS from PresentMon');
+    eq(stRb.payload.rtss.foreground, 'robloxplayerbeta.exe', 'foreground app reported by helper');
+  } finally {
+    await t.close();
+  }
+  summary('Mock host: Roblox on Auto uses PresentMon instead of the RTSS helper app');
+
+  // ----- Auto: Roblox, RTSS readable, PresentMon not admin -> ADMIN -----
+  step('Mock host: Roblox without admin shows ADMIN, not CefViewWing');
+  t = await startPluginAndHost(tmpRoot, {
+    FPSMON_FAKE_PRESENTMON: fakePmAdmin,
+    FPSMON_RTSS_READER: fakeRtss,
+    FPSMON_FAKE_RTSS: 'roblox-rtss',
+    FPSMON_FAKE_FOREGROUND: 'RobloxPlayerBeta.exe',
+  }, 'Roblox admin');
+  try {
+    t.host.send({ event: 'willAppear', action: ACTION, context: 'keyRA', payload: { settings: {}, width: 144, height: 144, controller: 'Keypad' } });
+    await waitFor(() => t.lastImageSvg('keyRA').includes('>ADMIN<'), 7000, 'Roblox ADMIN face');
+    ok(!t.lastImageSvg('keyRA').toLowerCase().includes('cefviewwing'), 'CefViewWing.exe is not shown in ADMIN state');
+    t.host.send({ event: 'propertyInspectorDidAppear', action: ACTION, context: 'keyRA', payload: {} });
+    t.host.send({ event: 'sendToPlugin', action: ACTION, context: 'pi-uuid', payload: { type: 'getStatus', keyContext: 'keyRA' } });
+    const stRa = await t.host.waitFor((m) => m.event === 'sendToPropertyInspector' && m.payload && m.payload.type === 'status' && m.payload.state === 'needs_admin', 3000, 'Roblox needs_admin status');
+    eq(stRa.payload.provider, 'presentmon', 'Auto picks PresentMon for Roblox even when RTSS is readable');
+    eq(stRa.payload.rtss.state, 'ok', 'RTSS shared memory is still readable');
+  } finally {
+    await t.close();
+  }
+  summary('Mock host: Roblox without admin shows ADMIN, not CefViewWing');
 
   // ----- PresentMon needs admin -----
   step('Mock host: PresentMon admin error becomes ADMIN state');

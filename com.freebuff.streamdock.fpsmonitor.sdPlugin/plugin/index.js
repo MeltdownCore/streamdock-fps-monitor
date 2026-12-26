@@ -283,7 +283,7 @@ var require_ws_client = __commonJS(function(exports2, module2) {
 
 // src/plugin/fps-engine.js
 var require_fps_engine = __commonJS(function(exports2, module2) {
-  var VERSION = "1.0.0";
+  var VERSION = "1.0.1";
   var PLUGIN_ID = "com.freebuff.streamdock.fpsmonitor";
   var ACTION_UUID = "com.freebuff.streamdock.fpsmonitor.fps";
   var SPANS = Object.freeze([15, 30, 60]);
@@ -343,7 +343,15 @@ var require_fps_engine = __commonJS(function(exports2, module2) {
     "msedgewebview2.exe",
     "searchapp.exe",
     "lockapp.exe",
-    "peopleexperiencehost.exe"
+    "peopleexperiencehost.exe",
+    "cefviewwing.exe",
+    "steamwebhelper.exe",
+    "robloxcrashhandler.exe",
+    "crashpad_handler.exe",
+    "werfault.exe",
+    "gameoverlayui.exe",
+    "searchui.exe",
+    "webviewhost.exe"
   ]);
   function basename(name) {
     const s = String(name === undefined || name === null ? "" : name).replace(/^"|"$/g, "");
@@ -356,6 +364,9 @@ var require_fps_engine = __commonJS(function(exports2, module2) {
     if (base && !base.endsWith(".exe") && !base.includes("."))
       base += ".exe";
     return base;
+  }
+  function isExcluded(name) {
+    return SYSTEM_EXCLUDES.has(canonicalApp(name));
   }
   function normalizeProcess(value) {
     let s = String(value === undefined || value === null ? "" : value).trim().replace(/^"|"$/g, "");
@@ -663,6 +674,7 @@ var require_fps_engine = __commonJS(function(exports2, module2) {
     WARN_COLOR,
     DEFAULT_SETTINGS,
     SYSTEM_EXCLUDES,
+    isExcluded,
     MAX_SAMPLES,
     FRAME_TTL_MS,
     WINDOW_MS,
@@ -1108,7 +1120,7 @@ var require_rtss = __commonJS(function(exports2, module2) {
         if (msg.type === "status")
           this.onStatus(String(msg.status || "error"), String(msg.message || ""));
         else if (msg.type === "apps")
-          this.onApps(Array.isArray(msg.apps) ? msg.apps : []);
+          this.onApps(Array.isArray(msg.apps) ? msg.apps : [], typeof msg.foreground === "string" ? msg.foreground : "");
       }
     }
     stop() {
@@ -1231,7 +1243,8 @@ var rtss = {
   detail: "",
   readable: false,
   apps: [],
-  appsAt: 0
+  appsAt: 0,
+  foreground: ""
 };
 function clampSize(v) {
   const n = Number(v);
@@ -1246,14 +1259,34 @@ function anyContext(pred) {
   return false;
 }
 function wantedRtss() {
-  return anyContext((s) => s.source === "auto" || s.source === "rtss");
+  return contexts.size > 0;
+}
+function rtssFreshApps(now) {
+  if (!rtss.readable || !rtss.appsAt || now - rtss.appsAt > 2500)
+    return [];
+  return rtss.apps.filter((a) => a && a.fps > 0 && Number.isFinite(a.fps));
+}
+function foregroundApp() {
+  const fg = E.canonicalApp(rtss.foreground || "");
+  return fg && !E.isExcluded(fg) ? fg : "";
+}
+function autoUsesPresentMon() {
+  if (rtss.state === "starting" && !rtss.readable)
+    return false;
+  if (!rtss.readable)
+    return true;
+  const now = Date.now();
+  const usable = rtssFreshApps(now).filter((a) => !E.isExcluded(a.name));
+  if (usable.length > 0)
+    return false;
+  return !!foregroundApp();
 }
 function wantedPresentMon() {
   if (!contexts.size)
     return false;
   if (anyContext((s) => s.source === "presentmon"))
     return true;
-  if (anyContext((s) => s.source === "auto") && rtss.state !== "starting" && !rtss.readable)
+  if (anyContext((s) => s.source === "auto") && autoUsesPresentMon())
     return true;
   return false;
 }
@@ -1262,7 +1295,7 @@ function providerFor(settings) {
     return "presentmon";
   if (settings.source === "rtss")
     return "rtss";
-  return rtss.readable || rtss.state === "starting" ? "rtss" : "presentmon";
+  return autoUsesPresentMon() ? "presentmon" : "rtss";
 }
 function engineKeyFor(settings) {
   const provider = providerFor(settings);
@@ -1410,13 +1443,15 @@ function startRtss() {
   runner = new RtssRunner({
     scriptPath: RTSS_SCRIPT,
     testReader: process.env.FPSMON_RTSS_READER || "",
-    onApps(apps) {
+    onApps(apps, foreground) {
       if (rtss.runner !== runner)
         return;
-      if (rtss.state !== "ok" || !rtss.readable)
-        return;
-      rtss.apps = Array.isArray(apps) ? apps : [];
-      rtss.appsAt = Date.now();
+      rtss.foreground = E.canonicalApp(foreground || "");
+      if (rtss.state === "ok" && rtss.readable) {
+        rtss.apps = Array.isArray(apps) ? apps : [];
+        rtss.appsAt = Date.now();
+      }
+      ensureProviders();
     },
     onStatus(status, message) {
       if (rtss.runner !== runner)
@@ -1453,6 +1488,7 @@ function stopRtss() {
   rtss.readable = false;
   rtss.apps = [];
   rtss.appsAt = 0;
+  rtss.foreground = "";
 }
 function resetRtssError() {
   if (rtss.state === "error")
@@ -1554,21 +1590,20 @@ function tick() {
   for (const ctx of contexts.values()) {
     const { provider, filter } = engineKeyFor(ctx.settings);
     const eng = getEngine(provider, filter);
-    if (provider === "rtss") {
-      const fresh = rtss.readable && rtss.appsAt && now - rtss.appsAt <= 2500;
-      const apps = fresh ? rtss.apps.filter((a) => a && a.fps > 0 && Number.isFinite(a.fps)).map((a) => ({
-        name: a.name,
-        pid: a.pid,
-        fps: a.fps,
-        frameTimeMs: a.frameTimeMs || 1000 / a.fps,
-        low1: null,
-        lastSeen: now
-      })) : [];
-      eng.select(apps, filter, now);
-    } else {
-      eng.select(eng.listApps(now), filter, now);
-    }
-    eng.recordSample(eng.current ? eng.current.fps : 0, now);
+    const explicit = E.canonicalApp(ctx.settings.process || "");
+    const preferred = explicit || foregroundApp();
+    const apps = provider === "rtss" ? rtssFreshApps(now).map((a) => ({
+      name: a.name,
+      pid: a.pid,
+      fps: a.fps,
+      frameTimeMs: a.frameTimeMs || 1000 / a.fps,
+      low1: null,
+      lastSeen: now
+    })) : eng.listApps(now);
+    let picked = eng.select(apps, preferred, now);
+    if (!picked && !explicit && preferred)
+      picked = eng.select(apps, "", now);
+    eng.recordSample(picked ? picked.fps : 0, now);
   }
   for (const [context, ctx] of contexts)
     renderContext(context, ctx, now);
@@ -1592,7 +1627,7 @@ function buildStatus(context) {
       process: "",
       history: new Array(60).fill(null),
       settings: E.normalizeSettings({}),
-      rtss: { state: rtss.state, readable: rtss.readable },
+      rtss: { state: rtss.state, readable: rtss.readable, foreground: rtss.foreground || "" },
       presentmon: { state: pm.state, path: pm.path || "", bundled: fs.existsSync(path.join(PLUGIN_ROOT, "bin", "PresentMon.exe")) },
       presentmonReleaseUrl: PRESENTMON_RELEASES
     };
@@ -1615,7 +1650,7 @@ function buildStatus(context) {
     process: active ? eng.current.name : "",
     history: eng.series(60),
     settings,
-    rtss: { state: rtss.state, readable: rtss.readable },
+    rtss: { state: rtss.state, readable: rtss.readable, foreground: rtss.foreground || "" },
     presentmon: { state: pm.state, path: pm.path || "", bundled: fs.existsSync(path.join(PLUGIN_ROOT, "bin", "PresentMon.exe")) },
     presentmonReleaseUrl: PRESENTMON_RELEASES
   };

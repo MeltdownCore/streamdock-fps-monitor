@@ -237,7 +237,7 @@ function messageFor(status) {
       return {
         kind: 'warn',
         title: 'PresentMon needs administrator rights',
-        text: 'Quit Stream Controller and start it again with "Run as administrator". Or start RivaTuner Statistics Server (RTSS) with shared memory support; RTSS needs no admin rights. Then press Retry capture or the deck key.',
+        text: 'Quit Stream Controller and start it again with "Run as administrator". Some games, like Roblox, block RTSS hooks, so PresentMon is needed for them. RTSS works without admin rights for other games. Then press Retry capture or the deck key.',
         detail, buttons: true, pm: true, rtss: true, retry: true,
       };
     case 'no_presentmon':
@@ -251,7 +251,7 @@ function messageFor(status) {
       return {
         kind: 'warn',
         title: 'RTSS shared memory is not available',
-        text: 'Start RivaTuner Statistics Server and turn on "Enable shared memory support" in its settings. Or set FPS source to Auto or PresentMon.',
+        text: 'Start RivaTuner Statistics Server and turn on "Enable shared memory support" in its settings. Or set FPS source to Auto or PresentMon. Roblox blocks RTSS hooks: use PresentMon or Auto and run Stream Controller as administrator.',
         detail, buttons: true, rtss: true, retry: true,
       };
     case 'error':
