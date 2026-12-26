@@ -36,6 +36,7 @@ RELEASE_URL = f"https://github.com/MeltdownCore/streamdock-fps-monitor/releases/
 FIXED_ZIP_TIME = (2026, 1, 1, 0, 0, 0)
 PRESENTMON_SOURCE = ASSETS / "bin" / "PresentMon-2.6.1-x64.exe"
 PRESENTMON_LICENSE = ROOT / "LICENSE-PresentMon.txt"
+BUILTIN_SOURCE = ASSETS / "bin" / "FpsBuiltin.exe"
 
 
 def run(cmd, cwd=ROOT):
@@ -73,6 +74,8 @@ def ensure_assets(refresh=False):
         raise SystemExit("Missing assets after generation: " + ", ".join(str(p) for p in missing))
     if not PRESENTMON_SOURCE.exists():
         raise SystemExit(f"Bundled PresentMon is missing: {PRESENTMON_SOURCE}")
+    if not BUILTIN_SOURCE.exists():
+        raise SystemExit(f"Built-in monitor helper is missing: {BUILTIN_SOURCE}. Run python tools/build_native.py first.")
 
 
 def copy_plugin_files():
@@ -90,6 +93,7 @@ def copy_plugin_files():
     for name in ("plugin-icon.png", "category-icon.png", "action-icon.png", "tile.png"):
         shutil.copyfile(ASSETS / name, PLUGIN_OUT / "static" / name)
     shutil.copyfile(PRESENTMON_SOURCE, PLUGIN_OUT / "bin" / "PresentMon.exe")
+    shutil.copyfile(BUILTIN_SOURCE, PLUGIN_OUT / "bin" / "FpsBuiltin.exe")
     shutil.copyfile(PRESENTMON_LICENSE, PLUGIN_OUT / "licenses" / "PresentMon-LICENSE.txt")
     shutil.copyfile(ROOT / "LICENSE", PLUGIN_OUT / "licenses" / "FPS-Monitor-LICENSE.txt")
     shutil.copyfile(SRC / "plugin" / "rtss-reader.ps1", PLUGIN_OUT / "plugin" / "rtss-reader.ps1")
@@ -184,8 +188,13 @@ def validate():
     bundle_text = (PLUGIN_OUT / "plugin" / "index.js").read_text(encoding="utf-8", errors="replace")
     for leak in {str(ROOT), str(SRC), ROOT.as_posix(), SRC.as_posix()}:
         check(leak not in bundle_text, f"bundle contains the build machine path: {leak}")
-    for needle in ("com.freebuff.streamdock.fpsmonitor", "FPS Monitor", "rtss-reader.ps1", "PresentMon.exe", "setImage"):
+    for needle in ("com.freebuff.streamdock.fpsmonitor", "FPS Monitor", "rtss-reader.ps1", "PresentMon.exe", "FpsBuiltin.exe", "setImage"):
         check(needle in bundle_text, f"bundle is missing {needle!r}")
+
+    builtin_exe = PLUGIN_OUT / "bin" / "FpsBuiltin.exe"
+    check(builtin_exe.exists() and builtin_exe.stat().st_size > 150000, "built-in helper FpsBuiltin.exe is missing or too small")
+    if builtin_exe.exists():
+        check(builtin_exe.read_bytes()[:2] == b"MZ", "built-in helper FpsBuiltin.exe is not a Windows executable")
 
     exe = PLUGIN_OUT / "bin" / "PresentMon.exe"
     check(exe.exists() and exe.stat().st_size > 500000, "bundled PresentMon.exe is missing or too small")

@@ -14,7 +14,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
-const { spawn, execFileSync } = require('child_process');
+const { spawn, execFileSync, spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const BUNDLE = path.join(ROOT, 'com.freebuff.streamdock.fpsmonitor.sdPlugin');
@@ -250,6 +250,35 @@ function rtssHelperTest() {
 }
 
 // ---------------------------------------------------------------------------
+// 2b. Built-in monitor live helper smoke test (real screen capture, no admin)
+// ---------------------------------------------------------------------------
+function builtinHelperTest() {
+  step('Built-in monitor helper runs and prints JSON');
+  const exe = path.join(BUNDLE, 'bin', 'FpsBuiltin.exe');
+  ok(fs.existsSync(exe), 'FpsBuiltin.exe exists in bundle');
+  const data = fs.readFileSync(exe);
+  ok(data.length > 150000, 'FpsBuiltin.exe has a plausible size');
+  ok(data[0] === 0x4d && data[1] === 0x5a, 'FpsBuiltin.exe is a Windows executable');
+  const res = spawnSync(exe, ['--duration', '1300'], { encoding: 'utf8', timeout: 6000, windowsHide: true });
+  const lines = String(res.stdout || '').trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const parsed = [];
+  for (const line of lines) { try { parsed.push(JSON.parse(line)); } catch (_) { /* ignore */ } }
+  ok(parsed.length > 0, 'helper printed JSON lines');
+  const status = parsed.find((p) => p.type === 'status');
+  ok(status && (status.status === 'ok' || status.status === 'error'), 'helper reported a valid status');
+  ok(status && status.status === 'ok', 'helper can read the screen with Desktop Duplication on this PC');
+  const samples = parsed.filter((p) => p.type === 'sample');
+  ok(samples.length > 0, 'helper printed frame samples');
+  ok(samples.length > 0 && typeof samples[samples.length - 1].foreground === 'string', 'sample has a foreground process field');
+  if (samples.length) {
+    const s = samples[samples.length - 1];
+    ok(typeof s.fps === 'number' && s.fps >= 0 && typeof s.frameTimeMs === 'number', 'sample has numeric fps and frame time');
+    ok(s.low1 === null || typeof s.low1 === 'number', 'sample low1 is a number or null');
+  }
+  summary('Built-in monitor helper runs and prints JSON');
+}
+
+// ---------------------------------------------------------------------------
 // 3. Minimal WebSocket host for mock Stream Controller
 // ---------------------------------------------------------------------------
 class MockHost {
@@ -334,6 +363,7 @@ class MockHost {
 
 function copyBundleToTemp(tmpRoot) {
   const dest = path.join(tmpRoot, 'com.freebuff.streamdock.fpsmonitor.sdPlugin');
+  fs.rmSync(dest, { recursive: true, force: true });
   fs.cpSync(BUNDLE, dest, { recursive: true });
   // Never copy logs from the build folder.
   fs.rmSync(path.join(dest, 'plugin', 'log'), { recursive: true, force: true });
@@ -404,6 +434,17 @@ loop();
 
 async function startPluginAndHost(tmpRoot, envExtra, label) {
   const pluginDir = copyBundleToTemp(tmpRoot);
+  const builtinFake = path.join(tmpRoot, 'fake-builtin.js');
+  if (!fs.existsSync(builtinFake)) {
+    fs.writeFileSync(builtinFake, `
+process.stdout.write(JSON.stringify({ type: 'status', status: 'ok', message: '' }) + '\\n');
+setInterval(() => {
+  process.stdout.write(JSON.stringify({ type: 'sample', fps: 118.6, frameTimeMs: 8.43, low1: 92.4, foreground: process.env.FPSMON_FAKE_BUILTIN_FG || 'RobloxPlayerBeta.exe', output: '\\\\\\\\.\\\\DISPLAY1' }) + '\\n');
+}, 300);
+process.on('SIGTERM', () => process.exit(0));
+process.on('SIGINT', () => process.exit(0));
+`);
+  }
   const script = path.join(pluginDir, 'plugin', 'index.js');
   let host = null;
   let child = null;
@@ -417,7 +458,7 @@ async function startPluginAndHost(tmpRoot, envExtra, label) {
   const pluginUuid = 'com.freebuff.streamdock.fpsmonitor';
   child = spawn(process.execPath, [script, '-port', String(port), '-pluginUUID', pluginUuid, '-registerEvent', 'registerPlugin', '-info', JSON.stringify({ application: { platform: 'windows', version: '3.10.206.1103' } })], {
     cwd: pluginDir,
-    env: { ...process.env, ...envExtra },
+    env: { ...process.env, FPSMON_FAKE_BUILTIN: builtinFake, ...envExtra },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   });
@@ -607,8 +648,8 @@ async function integrationTests(tmpRoot) {
   }
   summary('Mock host: Roblox on Auto uses PresentMon instead of the RTSS helper app');
 
-  // ----- Auto: Roblox, RTSS readable, PresentMon not admin -> ADMIN -----
-  step('Mock host: Roblox without admin shows ADMIN, not CefViewWing');
+  // ----- Auto: Roblox, RTSS readable, PresentMon not admin -> built-in -----
+  step('Mock host: Roblox without admin falls back to the built-in monitor');
   t = await startPluginAndHost(tmpRoot, {
     FPSMON_FAKE_PRESENTMON: fakePmAdmin,
     FPSMON_RTSS_READER: fakeRtss,
@@ -617,17 +658,67 @@ async function integrationTests(tmpRoot) {
   }, 'Roblox admin');
   try {
     t.host.send({ event: 'willAppear', action: ACTION, context: 'keyRA', payload: { settings: {}, width: 144, height: 144, controller: 'Keypad' } });
-    await waitFor(() => t.lastImageSvg('keyRA').includes('>ADMIN<'), 7000, 'Roblox ADMIN face');
-    ok(!t.lastImageSvg('keyRA').toLowerCase().includes('cefviewwing'), 'CefViewWing.exe is not shown in ADMIN state');
+    await waitFor(() => {
+      const img = t.lastImageSvg('keyRA');
+      return img.toLowerCase().includes('robloxplayerbeta') && />11[0-9]</.test(img) && img.includes('>BUILTIN<');
+    }, 8000, 'Roblox built-in key face');
+    const svgRa = t.lastImageSvg('keyRA');
+    ok(!svgRa.toLowerCase().includes('cefviewwing'), 'CefViewWing.exe is not shown in built-in mode');
+    ok(!svgRa.includes('>ADMIN<'), 'Roblox without admin no longer shows ADMIN when the built-in monitor works');
     t.host.send({ event: 'propertyInspectorDidAppear', action: ACTION, context: 'keyRA', payload: {} });
     t.host.send({ event: 'sendToPlugin', action: ACTION, context: 'pi-uuid', payload: { type: 'getStatus', keyContext: 'keyRA' } });
-    const stRa = await t.host.waitFor((m) => m.event === 'sendToPropertyInspector' && m.payload && m.payload.type === 'status' && m.payload.state === 'needs_admin', 3000, 'Roblox needs_admin status');
-    eq(stRa.payload.provider, 'presentmon', 'Auto picks PresentMon for Roblox even when RTSS is readable');
+    const stRa = await t.host.waitFor((m) => m.event === 'sendToPropertyInspector' && m.payload && m.payload.type === 'status' && m.payload.state === 'ok' && m.payload.provider === 'builtin', 3000, 'Roblox built-in status');
+    eq(stRa.payload.provider, 'builtin', 'Auto falls back to built-in when PresentMon needs admin');
+    eq(stRa.payload.sourceLabel, 'Built-in', 'built-in source label');
+    eq(stRa.payload.process, 'robloxplayerbeta.exe', 'Roblox process from built-in foreground');
+    near(stRa.payload.fps, 118.6, 6, 'built-in Roblox FPS');
+    eq(stRa.payload.presentmon.state, 'needs_admin', 'PresentMon still reports needs_admin in status');
     eq(stRa.payload.rtss.state, 'ok', 'RTSS shared memory is still readable');
+    ok(stRa.payload.low1 !== null && Math.abs(stRa.payload.low1 - 92.4) < 1, 'built-in 1% low is passed through');
   } finally {
     await t.close();
   }
-  summary('Mock host: Roblox without admin shows ADMIN, not CefViewWing');
+  summary('Mock host: Roblox without admin falls back to the built-in monitor');
+
+  // ----- Explicit built-in source -----
+  step('Mock host: built-in source shows screen FPS without RTSS or PresentMon');
+  t = await startPluginAndHost(tmpRoot, {
+    FPSMON_FAKE_PRESENTMON: fakePmAdmin,
+    FPSMON_RTSS_READER: fakeRtss,
+    FPSMON_FAKE_RTSS: 'off',
+  }, 'builtin');
+  try {
+    t.host.send({ event: 'willAppear', action: ACTION, context: 'keyB', payload: { settings: { source: 'builtin' }, width: 144, height: 144, controller: 'Keypad' } });
+    await waitFor(() => {
+      const img = t.lastImageSvg('keyB');
+      return img.toLowerCase().includes('robloxplayerbeta') && />11[0-9]</.test(img) && img.includes('>BUILTIN<');
+    }, 8000, 'built-in key face');
+    t.host.send({ event: 'propertyInspectorDidAppear', action: ACTION, context: 'keyB', payload: {} });
+    t.host.send({ event: 'sendToPlugin', action: ACTION, context: 'pi-uuid', payload: { type: 'getStatus', keyContext: 'keyB' } });
+    const stB = await t.host.waitFor((m) => m.event === 'sendToPropertyInspector' && m.payload && m.payload.type === 'status' && m.payload.state === 'ok' && m.payload.provider === 'builtin', 3000, 'built-in status');
+    eq(stB.payload.provider, 'builtin', 'explicit built-in provider');
+    near(stB.payload.frameTimeMs, 8.43, 0.5, 'built-in frame time');
+    const logB = fs.readFileSync(path.join(t.pluginDir, 'plugin', 'log', 'plugin.log'), 'utf8');
+    ok(!logB.includes('Starting PresentMon:'), 'PresentMon is not started for the built-in source');
+  } finally {
+    await t.close();
+  }
+  summary('Mock host: built-in source shows screen FPS without RTSS or PresentMon');
+
+  // ----- Explicit PresentMon still shows ADMIN without admin -----
+  step('Mock host: explicit PresentMon without admin shows ADMIN');
+  t = await startPluginAndHost(tmpRoot, {
+    FPSMON_FAKE_PRESENTMON: fakePmAdmin,
+    FPSMON_RTSS_READER: fakeRtss,
+    FPSMON_FAKE_RTSS: 'off',
+  }, 'explicit PM admin');
+  try {
+    t.host.send({ event: 'willAppear', action: ACTION, context: 'keyPA', payload: { settings: { source: 'presentmon' }, width: 144, height: 144, controller: 'Keypad' } });
+    await waitFor(() => t.lastImageSvg('keyPA').includes('>ADMIN<'), 6000, 'explicit PresentMon ADMIN face');
+  } finally {
+    await t.close();
+  }
+  summary('Mock host: explicit PresentMon without admin shows ADMIN');
 
   // ----- PresentMon needs admin -----
   step('Mock host: PresentMon admin error becomes ADMIN state');
@@ -691,6 +782,7 @@ async function integrationTests(tmpRoot) {
 (async () => {
   unitTests();
   rtssHelperTest();
+  builtinHelperTest();
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'fpsmon-selftest-'));
   try {
     await integrationTests(tmpRoot);

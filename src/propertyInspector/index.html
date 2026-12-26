@@ -61,7 +61,8 @@
       <div class="field">
         <label for="source">FPS source</label>
         <select id="source">
-          <option value="auto">Auto (RTSS or PresentMon)</option>
+          <option value="auto">Auto (best available)</option>
+          <option value="builtin">Built-in (screen)</option>
           <option value="rtss">RivaTuner (RTSS)</option>
           <option value="presentmon">PresentMon</option>
         </select>
@@ -75,6 +76,7 @@
         </select>
       </div>
     </div>
+    <p class="hint"><strong>Built-in</strong> counts the frames shown on the screen. It needs no admin rights and works with Roblox. Keep the game in front. Its value cannot go above the monitor refresh rate. <strong>Auto</strong> uses RTSS first, then PresentMon when it runs, then the built-in monitor.</p>
     <div class="row two">
       <div class="field">
         <label for="style">Graph style</label>
@@ -133,7 +135,7 @@
     <div class="field">
       <label for="pmPath">PresentMon path (optional)</label>
       <input type="text" id="pmPath" maxlength="400" spellcheck="false" autocomplete="off" placeholder="Use the bundled PresentMon">
-      <p class="hint">The plugin includes PresentMon 2.6.1. Only set a path if you want to use another copy. PresentMon needs Stream Controller to run as administrator, or your user in the Windows <em>Performance Log Users</em> group. Roblox blocks RTSS hooks, so Roblox needs PresentMon.</p>
+      <p class="hint">The plugin includes PresentMon 2.6.1. Only set a path if you want to use another copy. PresentMon needs Stream Controller to run as administrator, or your user in the Windows <em>Performance Log Users</em> group. Roblox blocks RTSS hooks: Auto uses PresentMon when Stream Controller runs as administrator, and the built-in monitor otherwise.</p>
     </div>
   </section>
 

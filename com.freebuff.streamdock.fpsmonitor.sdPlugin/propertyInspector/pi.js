@@ -207,32 +207,33 @@ function statePillInfo(status) {
   }
 }
 
+function waitingText(provider) {
+  if (provider === 'RTSS') return 'RTSS is running but no hooked game has frames yet. Start your game. If it does not appear, press the deck key to retry or type the process name below.';
+  if (provider === 'Built-in') return 'The built-in monitor counts screen frames of the app in front. Start the game and keep its window in front. Browsers and desktop windows are ignored. You can also type the game process name below.';
+  return 'PresentMon is running but no game has presented frames yet. Start your game.';
+}
+
 function messageFor(status) {
   const provider = status.sourceLabel || 'PresentMon';
   const detail = status.detail ? String(status.detail) : '';
-  const process = status.process || '';
   switch (status.state) {
     case 'ok':
       if (status.fps !== null && status.fps !== undefined) return null;
       return {
         kind: 'info',
         title: 'Waiting for a game',
-        text: provider === 'RTSS'
-          ? 'RTSS is running but no hooked game has frames yet. Start your game. If it does not appear, press the deck key to retry or type the process name below.'
-          : 'PresentMon is running but no game has presented frames yet. Start your game.',
+        text: waitingText(provider),
         buttons: false,
       };
     case 'waiting':
       return {
         kind: 'info',
         title: 'Waiting for a game',
-        text: provider === 'RTSS'
-          ? 'RTSS is running but no hooked game has frames yet. Start your game. If it does not appear, press the deck key to retry or type the process name below.'
-          : 'PresentMon is running but no game has presented frames yet. Start your game.',
+        text: waitingText(provider),
         buttons: false,
       };
     case 'starting':
-      return { kind: 'info', title: 'Starting capture', text: 'Looking for RTSS shared memory and starting PresentMon if needed.', buttons: false };
+      return { kind: 'info', title: 'Starting capture', text: 'Looking for RTSS shared memory, PresentMon and the built-in monitor.', buttons: false };
     case 'needs_admin':
       return {
         kind: 'warn',
@@ -258,7 +259,7 @@ function messageFor(status) {
       return {
         kind: 'bad',
         title: 'The FPS capture stopped',
-        text: 'Press Retry capture or press the deck key. If it keeps failing, start Stream Controller as administrator or use RTSS.',
+        text: 'Press Retry capture or press the deck key. For the built-in monitor, use windowed or borderless mode and keep the game in front. If it keeps failing, start Stream Controller as administrator or use RTSS.',
         detail, buttons: true, retry: true, pm: true, rtss: true,
       };
     default:

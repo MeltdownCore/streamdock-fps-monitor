@@ -16,6 +16,7 @@ const E = require('./fps-engine');
 const { renderSvg, svgDataUrl } = require('./render');
 const { PresentMonRunner, findPresentMon, PM_ARGS } = require('./presentmon');
 const { RtssRunner } = require('./rtss');
+const { BuiltinRunner } = require('./builtin');
 
 const VERSION = E.VERSION;
 const PLUGIN_ID = E.PLUGIN_ID;
@@ -115,6 +116,14 @@ const rtss = {
   foreground: '', // canonical process name of the window in front, for example robloxplayerbeta.exe
 };
 
+const builtin = {
+  runner: null,
+  state: 'stopped', // stopped | starting | ok | error
+  detail: '',
+  sample: null, // { fps, frameTimeMs, low1, foreground }
+  sampleAt: 0,
+};
+
 function clampSize(v) {
   const n = Number(v);
   if (!Number.isFinite(n) || n <= 0) return 144;
@@ -160,10 +169,23 @@ function wantedPresentMon() {
   return false;
 }
 
+function wantedBuiltin() {
+  if (!contexts.size) return false;
+  return anyContext((s) => s.source === 'auto' || s.source === 'builtin');
+}
+
+// Auto order: RTSS when it has frames -> PresentMon when it runs -> built-in
+// screen monitor (no administrator rights needed, works for Roblox).
+function autoProvider() {
+  if (!autoUsesPresentMon()) return 'rtss';
+  return (pm.state === 'ok' || pm.state === 'starting') ? 'presentmon' : 'builtin';
+}
+
 function providerFor(settings) {
   if (settings.source === 'presentmon') return 'presentmon';
   if (settings.source === 'rtss') return 'rtss';
-  return autoUsesPresentMon() ? 'presentmon' : 'rtss';
+  if (settings.source === 'builtin') return 'builtin';
+  return autoProvider();
 }
 
 function engineKeyFor(settings) {
@@ -355,12 +377,84 @@ function resetRtssError() {
 }
 
 // ---------------------------------------------------------------------------
+// Built-in screen monitor (FpsBuiltin.exe, DXGI Desktop Duplication)
+// ---------------------------------------------------------------------------
+function startBuiltin() {
+  const fake = process.env.FPSMON_FAKE_BUILTIN || '';
+  const exe = fake || process.env.FPSMON_BUILTIN_PATH || path.join(PLUGIN_ROOT, 'bin', 'FpsBuiltin.exe');
+  if (!fake && !fs.existsSync(exe)) {
+    builtin.state = 'error';
+    builtin.detail = 'The built-in monitor file FpsBuiltin.exe is missing. Reinstall the plugin.';
+    builtin.sample = null;
+    builtin.sampleAt = 0;
+    log('Built-in monitor not found:', exe);
+    broadcastStatus();
+    return;
+  }
+  const command = fake ? process.execPath : exe;
+  const args = fake ? [fake] : [];
+  builtin.state = 'starting';
+  builtin.detail = '';
+  builtin.sample = null;
+  builtin.sampleAt = 0;
+  log('Starting built-in monitor:', exe);
+  let runner = null;
+  runner = new BuiltinRunner({
+    command,
+    args,
+    onSample(sample) {
+      if (builtin.runner !== runner) return;
+      builtin.sample = sample;
+      builtin.sampleAt = Date.now();
+    },
+    onStatus(status, message) {
+      if (builtin.runner !== runner) return;
+      const next = status === 'ok' ? 'ok' : 'error';
+      const prev = builtin.state;
+      builtin.state = next;
+      builtin.detail = message || '';
+      if (prev !== next) {
+        log('Built-in monitor:', next, message || '');
+        broadcastStatus();
+      }
+    },
+    onLog: log,
+  });
+  builtin.runner = runner;
+  runner.start();
+}
+
+function stopBuiltin() {
+  if (builtin.runner) {
+    const r = builtin.runner;
+    builtin.runner = null;
+    try { r.stop(); } catch (_) { /* ignore */ }
+  }
+  builtin.state = 'stopped';
+  builtin.detail = '';
+  builtin.sample = null;
+  builtin.sampleAt = 0;
+}
+
+function resetBuiltinError() {
+  if (builtin.state !== 'error') return;
+  const r = builtin.runner;
+  builtin.runner = null;
+  if (r) { try { r.stop(); } catch (_) { /* ignore */ } }
+  builtin.state = 'stopped';
+  builtin.detail = '';
+  builtin.sample = null;
+  builtin.sampleAt = 0;
+}
+
+// ---------------------------------------------------------------------------
 // Provider supervision
 // ---------------------------------------------------------------------------
 function ensureProviders(opts = {}) {
   if (!contexts.size) {
     stopRtss();
     stopPresentMon();
+    stopBuiltin();
     stopTick();
     return;
   }
@@ -375,6 +469,11 @@ function ensureProviders(opts = {}) {
   } else {
     stopPresentMon();
   }
+  if (wantedBuiltin()) {
+    if (!builtin.runner && builtin.state !== 'error') startBuiltin();
+  } else {
+    stopBuiltin();
+  }
   ensureTick();
 }
 
@@ -386,6 +485,11 @@ function stopTick() {
 }
 
 function providerState(provider, settings) {
+  if (provider === 'builtin') {
+    if (builtin.state === 'error') return { state: 'error', detail: builtin.detail };
+    if (builtin.state !== 'ok') return { state: 'starting', detail: '' };
+    return { state: 'ok', detail: '' };
+  }
   if (provider === 'rtss') {
     if (rtss.state === 'error') return { state: 'error', detail: rtss.detail };
     if (rtss.state === 'not_running' || rtss.state === 'stopped') return { state: 'rtss_not_running', detail: rtss.detail };
@@ -417,6 +521,7 @@ function renderContext(context, ctx, now) {
   const info = stateForContext(ctx);
   const settings = ctx.settings;
   const active = info.state === 'ok' && info.eng.current && info.eng.current.fps > 0;
+  const badge = info.provider === 'rtss' ? 'RTSS' : (info.provider === 'builtin' ? 'BUILTIN' : 'PM');
   const data = {
     width: ctx.width,
     height: ctx.height,
@@ -425,7 +530,7 @@ function renderContext(context, ctx, now) {
     processName: active ? info.eng.current.name : '',
     samples: info.eng.series(settings.span),
     settings,
-    sourceLabel: active ? (info.provider === 'rtss' ? 'RTSS' : 'PM') : '',
+    sourceLabel: active ? badge : '',
   };
   const url = svgDataUrl(renderSvg(data));
   if (ctx.lastImage !== url) {
@@ -442,16 +547,36 @@ function tick() {
     const eng = getEngine(provider, filter);
     const explicit = E.canonicalApp(ctx.settings.process || '');
     const preferred = explicit || foregroundApp();
-    const apps = provider === 'rtss'
-      ? rtssFreshApps(now).map((a) => ({
-          name: a.name,
-          pid: a.pid,
-          fps: a.fps,
-          frameTimeMs: a.frameTimeMs || (1000 / a.fps),
-          low1: null,
-          lastSeen: now,
-        }))
-      : eng.listApps(now);
+    let apps;
+    if (provider === 'rtss') {
+      apps = rtssFreshApps(now).map((a) => ({
+        name: a.name,
+        pid: a.pid,
+        fps: a.fps,
+        frameTimeMs: a.frameTimeMs || (1000 / a.fps),
+        low1: null,
+        lastSeen: now,
+      }));
+    } else if (provider === 'builtin') {
+      apps = [];
+      const s = builtin.sample;
+      const fresh = builtin.state === 'ok' && s && builtin.sampleAt && (now - builtin.sampleAt) <= 2500;
+      if (fresh && s.fps > 0) {
+        const name = E.canonicalApp(s.foreground || '');
+        if (name) {
+          apps = [{
+            name,
+            pid: 0,
+            fps: s.fps,
+            frameTimeMs: s.frameTimeMs || (1000 / s.fps),
+            low1: s.low1 === undefined ? null : s.low1,
+            lastSeen: now,
+          }];
+        }
+      }
+    } else {
+      apps = eng.listApps(now);
+    }
     let picked = eng.select(apps, preferred, now);
     // The app in front may have no frames in this source (for example RTSS
     // cannot hook Roblox). In automatic mode fall back to the busiest app.
@@ -474,6 +599,7 @@ function buildStatus(context) {
       provider: 'presentmon', sourceLabel: 'PresentMon', fps: null, low1: null, frameTimeMs: null,
       process: '', history: new Array(60).fill(null), settings: E.normalizeSettings({}),
       rtss: { state: rtss.state, readable: rtss.readable, foreground: rtss.foreground || '' },
+      builtin: { state: builtin.state },
       presentmon: { state: pm.state, path: pm.path || '', bundled: fs.existsSync(path.join(PLUGIN_ROOT, 'bin', 'PresentMon.exe')) },
       presentmonReleaseUrl: PRESENTMON_RELEASES,
     };
@@ -485,7 +611,7 @@ function buildStatus(context) {
   return {
     type: 'status', version: VERSION, keyContext: context,
     state: info.state, detail: info.detail || '',
-    provider: info.provider, sourceLabel: info.provider === 'rtss' ? 'RTSS' : 'PresentMon',
+    provider: info.provider, sourceLabel: info.provider === 'rtss' ? 'RTSS' : (info.provider === 'builtin' ? 'Built-in' : 'PresentMon'),
     fps: active ? Math.round(eng.current.fps * 10) / 10 : null,
     low1: active && eng.current.low1 ? Math.round(eng.current.low1 * 10) / 10 : null,
     frameTimeMs: active ? Math.round(eng.current.frameTimeMs * 100) / 100 : null,
@@ -493,6 +619,7 @@ function buildStatus(context) {
     history: eng.series(60),
     settings,
     rtss: { state: rtss.state, readable: rtss.readable, foreground: rtss.foreground || '' },
+    builtin: { state: builtin.state, foreground: builtin.sample ? String(builtin.sample.foreground || '') : '' },
     presentmon: { state: pm.state, path: pm.path || '', bundled: fs.existsSync(path.join(PLUGIN_ROOT, 'bin', 'PresentMon.exe')) },
     presentmonReleaseUrl: PRESENTMON_RELEASES,
   };
@@ -558,6 +685,7 @@ function handlePiMessage(msg) {
       syncEngines();
       resetRtssError();
       resetPresentMonError();
+      resetBuiltinError();
       ensureProviders();
       renderContext(ctxContext, ctx, Date.now());
       sendPiReply(msg, ctxContext, buildStatus(ctxContext));
@@ -566,6 +694,7 @@ function handlePiMessage(msg) {
     case 'retry': {
       resetPresentMonError();
       resetRtssError();
+      resetBuiltinError();
       ensureProviders({ retryPresentMon: true });
       if (!wantedRtss() || rtss.state === 'ok') ensureProviders();
       if (ctx) renderContext(ctxContext, ctx, Date.now());
@@ -593,6 +722,7 @@ function handleKeyUp(context) {
   if (info.state === 'needs_admin' || info.state === 'no_presentmon' || info.state === 'error' || info.state === 'rtss_not_running') {
     resetPresentMonError();
     resetRtssError();
+    resetBuiltinError();
     ensureProviders({ retryPresentMon: true });
     // The new capture attempt needs a moment before we know if it works.
     const timer = setTimeout(() => {
@@ -655,6 +785,7 @@ function handleEvent(msg) {
       if (!ctx) return;
       ctx.settings = E.normalizeSettings(msg.payload && msg.payload.settings);
       syncEngines();
+      resetBuiltinError();
       ensureProviders();
       renderContext(context, ctx, Date.now());
       broadcastStatus();
@@ -706,6 +837,7 @@ function shutdown() {
   if (pm.retryTimer) { clearTimeout(pm.retryTimer); pm.retryTimer = null; }
   if (pm.runner) { try { pm.runner.stop(); } catch (_) { /* ignore */ } pm.runner = null; }
   if (rtss.runner) { try { rtss.runner.stop(); } catch (_) { /* ignore */ } rtss.runner = null; }
+  if (builtin.runner) { try { builtin.runner.stop(); } catch (_) { /* ignore */ } builtin.runner = null; }
   if (ws) { try { ws.close(); } catch (_) { /* ignore */ } }
 }
 
@@ -719,6 +851,7 @@ function main() {
   initLog();
   log(`Starting FPS Monitor ${VERSION}`, `platform=${process.platform}`, `pluginRoot=${PLUGIN_ROOT}`);
   log('PresentMon bundled:', fs.existsSync(path.join(PLUGIN_ROOT, 'bin', 'PresentMon.exe')));
+  log('Built-in monitor bundled:', fs.existsSync(path.join(PLUGIN_ROOT, 'bin', 'FpsBuiltin.exe')));
   if (!Number.isFinite(PORT) || PORT <= 0) {
     log('No -port argument was provided; exiting.');
     return;

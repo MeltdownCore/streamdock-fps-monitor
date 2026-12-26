@@ -1,30 +1,31 @@
-# FPS Monitor 1.0.1
+# FPS Monitor 1.1.0
 
-Fixes the wrong reading in Roblox, where the key showed `CefViewWing.exe` at about 4 FPS instead of the game.
+Adds a **built-in FPS monitor** that comes with the plugin. It needs no administrator rights, no RTSS and no extra download, and it works with Roblox.
 
-## What changed
+## What's new
 
-- **`CefViewWing.exe` is now ignored.** It is the Roblox web-view helper, not the game. Roblox blocks RTSS hooks, so RTSS reports only this helper at a few FPS. The plugin now ignores it, and also ignores other web-view helpers and crash handlers (`steamwebhelper.exe`, `robloxcrashhandler.exe`, `crashpad_handler.exe`, `werfault.exe`, `gameoverlayui.exe`).
-- **Auto source now follows the game in front.** The helper reports the foreground window process. Auto uses RTSS when RTSS has a usable app. If a real app is in front and RTSS has no frames for it (Roblox), Auto switches to PresentMon.
-- **Automatic game selection now follows the app in front** for both sources, then falls back to the busiest usable app.
-- **Clearer ADMIN text** for games that block RTSS hooks, such as Roblox.
+- **Built-in (screen) source**: a native helper (`bin\FpsBuiltin.exe`, source in `native/FpsBuiltin.cpp`) counts frames shown on screen with the Windows Desktop Duplication API. It reports FPS, average frame time, 1% low and the foreground process. It does not hook or touch the game.
+- **Auto now has three steps**: RTSS when it has frames -> PresentMon when it runs -> built-in screen monitor. For Roblox without admin rights, Auto now shows the real game FPS with the `BUILTIN` badge instead of `ADMIN` or `CefViewWing.exe`.
+- **New FPS source option**: Auto (best available), Built-in (screen), RivaTuner (RTSS), PresentMon.
+- **Automatic selection** also ignores browsers (Chrome, Edge, Firefox, Opera, Brave, Vivaldi) so the built-in monitor does not show a browser as a game.
+- **Settings panel** explains the built-in option and the built-in waiting/error states.
 
-## Roblox setup
+## Limits of the built-in monitor
 
-Roblox needs PresentMon, so Stream Controller must run as administrator.
+- It measures **displayed frames**. The value cannot go above what the screen shows; other visible animations or videos can raise it; it needs the game in front.
+- Exclusive fullscreen may make screen capture unavailable. Use windowed or borderless mode.
+- For true game frame times, use PresentMon (run Stream Controller as administrator) or RTSS.
 
-1. Quit Stream Controller completely, including the tray icon.
-2. Right-click the Stream Controller shortcut and choose **Run as administrator**.
-3. Start Stream Controller. Leave **FPS source** on **Auto** (or set it to **PresentMon**).
-4. Start Roblox. The key shows `RobloxPlayerBeta…` and the real FPS with the `PM` badge.
+## Roblox
 
-If Stream Controller is not elevated and Roblox is in front, the key shows `ADMIN` with the hint "Run app as admin" instead of a wrong FPS.
+- **No setup**: leave **FPS source** on **Auto**. With Stream Controller as a normal user, Auto uses the built-in monitor for Roblox and shows `RobloxPlayerBeta…` with the `BUILTIN` badge.
+- **More accurate**: run Stream Controller as administrator. Auto then uses PresentMon and shows the `PM` badge with true game frame times.
 
 ## Install
 
 1. Quit Stream Controller completely, including the tray icon.
 2. Download **`Install-FPS-Monitor.bat`** from this release and double-click it. It downloads `FPS-Monitor-Plugin.zip` for this version (or uses a local copy next to it), checks the version and installs the plugin into `%APPDATA%\HotSpot\StreamDock\plugins\com.freebuff.streamdock.fpsmonitor.sdPlugin`.
-3. Start Stream Controller again (as administrator for Roblox / PresentMon).
+3. Start Stream Controller again.
 4. Drag **FPS Graph** from the **FPS Monitor** category onto one key if it is not there already.
 
 Manual install: extract `FPS-Monitor-Plugin.zip` into `%APPDATA%\HotSpot\StreamDock\plugins\` and restart Stream Controller.
@@ -36,7 +37,7 @@ Manual install: extract `FPS-Monitor-Plugin.zip` into `%APPDATA%\HotSpot\StreamD
 
 ## Notes and verification
 
-- Build validation passed; `node tools/selftest.js` passed **158 checks**, including new Roblox auto-source tests (`CefViewWing.exe` skipped, Auto switches to PresentMon, ADMIN state without admin rights).
-- On the test PC with Roblox and RTSS running: real RTSS shared memory listed only `CefViewWing.exe` at about 2.9 FPS, the helper reported foreground `RobloxPlayerBeta.exe`, and the bundled PresentMon 2.6.1 run as administrator captured `RobloxPlayerBeta.exe` at about 173 FPS.
-- The 1.0.1 plugin was **not tested inside the real Stream Controller app** here. The full path with Stream Controller running as administrator was not observed live. See the README for details.
+- Build validation passed; `node tools/selftest.js` passed **177 checks**, including new built-in helper, built-in source and Roblox Auto fallback tests.
+- Live check on the test PC: the built-in helper ran with Roblox in front and read about **180 FPS** (frame time 5.5 ms, 1% low about 110 FPS, foreground `robloxplayerbeta.exe`). PresentMon run as administrator in the same session read about **173 FPS** for `RobloxPlayerBeta.exe`.
+- The 1.1.0 plugin was **not tested inside the real Stream Controller app** here, and the built-in monitor was not tested in exclusive fullscreen, with other games, or with multiple monitors in active use. See the README for details.
 - Windows 10/11 only. Free under the MIT License. Not affiliated with Intel, RivaTuner/Guru3D, Soomfon, Mirabox or HotSpot.

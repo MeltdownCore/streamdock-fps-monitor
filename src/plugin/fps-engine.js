@@ -5,7 +5,7 @@
  * rolling history, scale and settings. No I/O here, so it can be tested.
  */
 
-const VERSION = '1.0.1';
+const VERSION = '1.1.0';
 const PLUGIN_ID = 'com.freebuff.streamdock.fpsmonitor';
 const ACTION_UUID = 'com.freebuff.streamdock.fpsmonitor.fps';
 
@@ -55,6 +55,10 @@ const SYSTEM_EXCLUDES = new Set([
   'cefviewwing.exe', 'steamwebhelper.exe', 'robloxcrashhandler.exe',
   'crashpad_handler.exe', 'werfault.exe', 'gameoverlayui.exe',
   'searchui.exe', 'webviewhost.exe',
+  // Browsers animate a lot; in automatic mode they are treated as desktop apps
+  // so the built-in screen monitor does not show a browser as a game.
+  'chrome.exe', 'msedge.exe', 'firefox.exe', 'opera.exe', 'opera_gx.exe',
+  'brave.exe', 'vivaldi.exe', 'yandex.exe', 'arc.exe',
 ]);
 
 function basename(name) {
@@ -84,7 +88,7 @@ function normalizeProcess(value) {
 function normalizeSettings(raw) {
   const s = raw && typeof raw === 'object' ? raw : {};
   const out = { ...DEFAULT_SETTINGS };
-  out.source = ['auto', 'rtss', 'presentmon'].includes(s.source) ? s.source : 'auto';
+  out.source = ['auto', 'builtin', 'rtss', 'presentmon'].includes(s.source) ? s.source : 'auto';
   out.process = normalizeProcess(s.process);
   out.span = SPANS.includes(Number(s.span)) ? Number(s.span) : 30;
   const scale = String(s.scale === undefined || s.scale === null ? 'auto' : s.scale);
