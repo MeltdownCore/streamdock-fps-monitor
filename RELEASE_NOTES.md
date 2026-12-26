@@ -1,25 +1,13 @@
-# FPS Monitor 1.1.0
+# FPS Monitor 1.2.0
 
-Adds a **built-in FPS monitor** that comes with the plugin. It needs no administrator rights, no RTSS and no extra download, and it works with Roblox.
+Bigger FPS number and bigger graph on the key.
 
-## What's new
+## What changed
 
-- **Built-in (screen) source**: a native helper (`bin\FpsBuiltin.exe`, source in `native/FpsBuiltin.cpp`) counts frames shown on screen with the Windows Desktop Duplication API. It reports FPS, average frame time, 1% low and the foreground process. It does not hook or touch the game.
-- **Auto now has three steps**: RTSS when it has frames -> PresentMon when it runs -> built-in screen monitor. For Roblox without admin rights, Auto now shows the real game FPS with the `BUILTIN` badge instead of `ADMIN` or `CefViewWing.exe`.
-- **New FPS source option**: Auto (best available), Built-in (screen), RivaTuner (RTSS), PresentMon.
-- **Automatic selection** also ignores browsers (Chrome, Edge, Firefox, Opera, Brave, Vivaldi) so the built-in monitor does not show a browser as a game.
-- **Settings panel** explains the built-in option and the built-in waiting/error states.
-
-## Limits of the built-in monitor
-
-- It measures **displayed frames**. The value cannot go above what the screen shows; other visible animations or videos can raise it; it needs the game in front.
-- Exclusive fullscreen may make screen capture unavailable. Use windowed or borderless mode.
-- For true game frame times, use PresentMon (run Stream Controller as administrator) or RTSS.
-
-## Roblox
-
-- **No setup**: leave **FPS source** on **Auto**. With Stream Controller as a normal user, Auto uses the built-in monitor for Roblox and shows `RobloxPlayerBeta…` with the `BUILTIN` badge.
-- **More accurate**: run Stream Controller as administrator. Auto then uses PresentMon and shows the `PM` badge with true game frame times.
+- **Bigger FPS number**: 2 digits now use 68 px (was 52), 3 digits use 58 px (was 44), 4 characters use 46 px, 5 or more use 36 px. The number baseline moved down to use the free space.
+- **Bigger graph**: the graph is now 128 × 52 in the 144 × 144 key design (was 120 × 35). It is nearly 50% taller and a little wider, with a thicker drawing area for all styles (area, line, bars).
+- **Compact header**: the `FPS` label, the game process name (cut to 13 characters) and the source/span badge now share one row at the top. Status text (for example `Waiting for game`) sits in the same row.
+- Works with all sources: built-in monitor, RTSS and PresentMon.
 
 ## Install
 
@@ -37,7 +25,7 @@ Manual install: extract `FPS-Monitor-Plugin.zip` into `%APPDATA%\HotSpot\StreamD
 
 ## Notes and verification
 
-- Build validation passed; `node tools/selftest.js` passed **177 checks**, including new built-in helper, built-in source and Roblox Auto fallback tests.
-- Live check on the test PC: the built-in helper ran with Roblox in front and read about **180 FPS** (frame time 5.5 ms, 1% low about 110 FPS, foreground `robloxplayerbeta.exe`). PresentMon run as administrator in the same session read about **173 FPS** for `RobloxPlayerBeta.exe`.
-- The 1.1.0 plugin was **not tested inside the real Stream Controller app** here, and the built-in monitor was not tested in exclusive fullscreen, with other games, or with multiple monitors in active use. See the README for details.
+- Build validation passed; `node tools/selftest.js` passed **178 checks**, including a new check that the 3-digit FPS number uses the larger 58 px font.
+- Preview images (`preview/key-samples.png`, `preview/device-preview.png`) were regenerated with the new layout and viewed.
+- Installed and loaded in the real Stream Controller on the test PC: the log shows `Starting FPS Monitor 1.2.0` and `Built-in monitor: ok`; `FpsBuiltin.exe` was running with Roblox in front and no admin rights. The agent did not view the physical key face; check the key on the *Windows Controller* profile page.
 - Windows 10/11 only. Free under the MIT License. Not affiliated with Intel, RivaTuner/Guru3D, Soomfon, Mirabox or HotSpot.

@@ -5,7 +5,7 @@
  * rolling history, scale and settings. No I/O here, so it can be tested.
  */
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const PLUGIN_ID = 'com.freebuff.streamdock.fpsmonitor';
 const ACTION_UUID = 'com.freebuff.streamdock.fpsmonitor.fps';
 

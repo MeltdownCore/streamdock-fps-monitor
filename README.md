@@ -10,7 +10,7 @@ You only need **one key**. The other 14 keys keep your own actions. Press the ke
 
 ## Features
 
-- **One key, number plus graph**: big FPS number, game process name, source badge and a history graph with a scale label, all drawn as an SVG key face at the size the app reports.
+- **One key, number plus graph**: a large FPS number (up to 68 px for 1–2 digits, 58 px for 3 digits), game process name and source badge in one compact header row, and a tall history graph (128 × 52 in the 144 × 144 design space) with a scale label. All drawn as an SVG key face at the size the app reports.
 - **Three FPS sources**:
   - **Built-in (screen)** — ships with the plugin. A small native helper counts frames shown on the screen with the Windows Desktop Duplication API. It needs **no administrator rights**, no RTSS and no extra download, and it works with Roblox.
   - **RivaTuner Statistics Server (RTSS)** shared memory. Works without administrator rights. RTSS must be running with *Enable shared memory support* on.
@@ -158,7 +158,7 @@ Build from the project folder:
 python tools/build_native.py       # optional: rebuild FpsBuiltin.exe (MinGW-w64 g++; assets/bin/FpsBuiltin.exe is already included)
 python tools/build.py              # bundle, zip, installer, validation (existing assets)
 python tools/build.py --refresh-assets   # redraw icons and previews first
-node tools/selftest.js             # 177 checks: units, helpers, mock host integration
+node tools/selftest.js             # 178 checks: units, helpers, mock host integration
 ```
 
 Requirements for building only: Bun (bundles the backend into one file) and Python 3.10+ with Pillow; MinGW-w64 g++ only to rebuild the native helper. End users need none of these: the built plugin is self-contained and uses the Node.js 20 runtime inside Stream Controller.
@@ -167,14 +167,14 @@ The bundled `assets/bin/PresentMon-2.6.1-x64.exe` is the official Intel PresentM
 
 ## Verification status
 
-Checked for version 1.1.0:
+Checked for version 1.2.0:
 
 - `python tools/build.py`: validation passed. Manifest fields, icons, property inspector, bundled PresentMon (MZ header, 980 KB), built-in helper `FpsBuiltin.exe` (MZ header, about 269 KB), RTSS helper, licence files, release ZIP layout (one wrapper folder, no logs, no source maps), installer markers and preview images were checked. The bundle contains no build-machine path.
-- `node tools/selftest.js`: **177 checks passed**:
+- `node tools/selftest.js`: **178 checks passed**:
   - Settings normalisation (including the `builtin` source), process name handling, FPS formatting, excluded web-view helpers and browsers.
   - PresentMon CSV header/row parsing (including quoted names), UTF-16LE stderr decoding, admin and missing-file error detection.
   - FPS engine: frame-arrival FPS, frame time, 1% low, game selection over `dwm.exe` and `CefViewWing.exe`, explicit process filter, history cap, right-aligned series with gaps, auto scale, warning colour.
-  - SVG renderer: FPS number, process name, badges, area/line/bars styles, warning colour, waiting/ADMIN/NO PM states, payload dimensions, XML escaping, Tiny 1.2 subset only, URL encoding.
+  - SVG renderer: FPS number, larger font size for the number (58 px for 3 digits), compact header with process name and badge, larger graph geometry, area/line/bars styles, warning colour, waiting/ADMIN/NO PM states, payload dimensions, XML escaping, Tiny 1.2 subset only, URL encoding. `preview/key-samples.png` and `preview/device-preview.png` were regenerated with the new layout and viewed.
   - RTSS PowerShell helper: compiles, opens `RTSSSharedMemoryV2`, reads the foreground window process, prints valid JSON status, app lists and `foreground`.
   - Built-in helper: `FpsBuiltin.exe` exists, is a Windows executable, runs with `--duration`, prints a valid status, frame samples with numeric FPS and frame time, a foreground process and a low1 value or null.
   - Mock Stream Controller host (local WebSocket server) with the built plugin copied to a temp folder:
@@ -187,6 +187,7 @@ Checked for version 1.1.0:
     - Missing PresentMon: state `no_presentmon`, `NO PM` key face.
     - PresentMon lookup order: bundled exe, environment override, custom path.
 - Real-machine checks on this PC (2560×1440 display at 165 Hz, Roblox running, Windows 11):
+  - Version 1.2.0 was installed into `%APPDATA%\HotSpot\StreamDock\plugins\com.freebuff.streamdock.fpsmonitor.sdPlugin` and loaded by the real Stream Controller app (profile *Windows Controller*). The plugin log shows `Starting FPS Monitor 1.2.0`, `Built-in monitor bundled: true`, and `Built-in monitor: ok`; `FpsBuiltin.exe` was running with Roblox in front. PresentMon reported `needs_admin` and the built-in monitor took over. The FPS key in that profile uses **source: auto** (changed from the old *presentmon* setting).
   - The built-in helper `FpsBuiltin.exe` was run for 2.5 s with Roblox in front: status `ok`, samples around **180 FPS**, frame time about 5.5 ms, 1% low about 110 FPS, foreground `robloxplayerbeta.exe`, output `\\.\DISPLAY1`.
   - The bundled PresentMon 2.6.1 was run once with administrator rights for 4 s in the same session: real CSV rows showed `RobloxPlayerBeta.exe` at about **173 FPS** (plus `CefViewWing.exe`, `dwm.exe`, `Freebuff.exe`, `Voicemod.exe`). The built-in value agrees closely with PresentMon for Roblox.
   - Real RTSS shared memory (read by the helper) listed only `CefViewWing.exe` at about 2.9 FPS, and the helper reported foreground `RobloxPlayerBeta.exe`. This confirms why RTSS cannot be used for Roblox.
@@ -194,7 +195,7 @@ Checked for version 1.1.0:
 
 Not checked here:
 
-- The 1.1.0 plugin was **not loaded by the real Stream Controller app** during this check, no physical key press was tested, and the settings panel was not opened inside the app or in a browser. The plugin logic was exercised with the mock host and unit tests; the built-in helper, RTSS helper and PresentMon were checked live as described above.
+- The rendered **physical key face** and the settings panel were not viewed by the agent in this check; no physical key press was tested. The key face was checked with the SVG tests and the regenerated preview images, and the real app run above confirms the plugin loads and the built-in capture runs.
 - The built-in monitor was not tested with other games, exclusive fullscreen mode, multiple monitors in active use, HDR, or while another screen-capture app (for example OBS or Discord) holds the display.
 - The full live path with **Stream Controller running as administrator** (elevated Stream Controller -> new plugin -> Auto switches to PresentMon -> key shows Roblox FPS) was not observed in the real app.
 

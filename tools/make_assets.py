@@ -80,7 +80,8 @@ def draw_graph(img: Image.Image, box, samples, scale: float, accent: str, style:
 
 
 def make_face(size: int, *, fps_text: str, samples, scale: float, accent: str, style: str,
-              process: str = "", top_right: str = "30S", main_color: str | None = None) -> Image.Image:
+              process: str = "", top_right: str = "30S", main_color: str | None = None,
+              subtext: str = "") -> Image.Image:
     """Draw one key face at the given pixel size, using the plugin's 144-space layout."""
     S = 4
     big = size * S
@@ -89,18 +90,23 @@ def make_face(size: int, *, fps_text: str, samples, scale: float, accent: str, s
     draw = ImageDraw.Draw(img)
     draw.rounded_rectangle([0, 0, big - 1, big - 1], radius=16 * s, fill=hex_rgb(BG))
     draw.rounded_rectangle([1 * s, 1 * s, big - 1 * s, big - 1 * s], radius=15 * s, outline=hex_rgb(BORDER), width=max(1, round(2 * s)))
-    draw.rounded_rectangle([12 * s, 9 * s, 38 * s, 12 * s], radius=1.5 * s, fill=hex_rgb(accent))
-    draw.text((12 * s, 26 * s), "FPS", font=load_font(round(10 * s), True), fill=hex_rgb(LABEL), anchor="ls")
-    draw.text((132 * s, 26 * s), top_right, font=load_font(round(8 * s)), fill=hex_rgb(MUTED), anchor="rs")
+    draw.rounded_rectangle([10 * s, 6 * s, 34 * s, 9 * s], radius=1.5 * s, fill=hex_rgb(accent))
+    draw.text((10 * s, 20 * s), "FPS", font=load_font(round(9 * s), True), fill=hex_rgb(LABEL), anchor="ls")
+    draw.text((135 * s, 20 * s), top_right, font=load_font(round(8 * s)), fill=hex_rgb(MUTED), anchor="rs")
+    header = process
+    if header and len(header) > 13:
+        header = header[:12] + "…"
+    if header:
+        draw.text((34 * s, 20 * s), header, font=load_font(round(9 * s)), fill=hex_rgb(LABEL), anchor="ls")
+    elif subtext:
+        draw.text((34 * s, 20 * s), subtext, font=load_font(round(9 * s)), fill=hex_rgb("#7c8aa0"), anchor="ls")
     length = len(fps_text)
-    main_size = 30 if length >= 5 else (36 if length == 4 else (44 if length == 3 else 52))
+    main_size = 36 if length >= 5 else (46 if length == 4 else (58 if length == 3 else 68))
     mf = load_font(round(main_size * s), True)
-    draw.text((12 * s, 60 * s), fps_text, font=mf, fill=hex_rgb(main_color or accent), anchor="ls")
-    if process:
-        draw.text((12 * s, 80 * s), process, font=load_font(round(9 * s)), fill=hex_rgb(LABEL), anchor="ls")
-    draw_graph(img, (12, 93, 132, 128), samples, scale, accent, style, s)
+    draw.text((9 * s, 72 * s), fps_text, font=mf, fill=hex_rgb(main_color or accent), anchor="ls")
+    draw_graph(img, (8, 83, 136, 135), samples, scale, accent, style, s)
     label = "1k" if scale >= 1000 else str(int(scale))
-    draw.text((132 * s, 89 * s), label, font=load_font(round(8 * s)), fill=hex_rgb("#475569"), anchor="rs")
+    draw.text((136 * s, 80 * s), label, font=load_font(round(8 * s)), fill=hex_rgb("#475569"), anchor="rs")
     return img.resize((size, size), Image.LANCZOS)
 
 
@@ -154,7 +160,7 @@ def make_assets():
     face_a = make_face(144, fps_text="144", samples=wave, scale=180, accent=MINT, style="area", process="cs2.exe", top_right="PM")
     face_b = make_face(144, fps_text="57", samples=fps60, scale=60, accent=RED, style="area", process="eldenring.exe", top_right="RTSS", main_color=RED)
     face_c = make_face(144, fps_text="86", samples=ramps, scale=120, accent=CYAN, style="bars", process="ForzaHorizon5.exe", top_right="RTSS")
-    face_d = make_face(144, fps_text="—", samples=[None] * 30, scale=60, accent="#475569", style="line", process="", top_right="30S", main_color="#cbd5e1")
+    face_d = make_face(144, fps_text="—", samples=[None] * 30, scale=60, accent="#475569", style="line", process="", top_right="30S", main_color="#cbd5e1", subtext="Waiting for game")
 
     # Key samples sheet.
     pad = 22

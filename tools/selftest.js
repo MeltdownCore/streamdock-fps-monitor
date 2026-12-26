@@ -191,6 +191,7 @@ function unitTests() {
   const svg = renderSvg(baseData);
   ok(svg.startsWith('<svg') && svg.includes('viewBox="0 0 144 144"'), 'valid SVG root');
   ok(svg.includes('>144<'), 'SVG shows FPS number');
+  ok(svg.includes('font-size="58"'), 'three-digit FPS number uses the larger font size');
   ok(svg.includes('>cs2.exe<'), 'SVG shows process name');
   ok(svg.includes('>PM<'), 'SVG shows source badge');
   ok(!svg.includes('<style') && !svg.includes('class=') && !svg.includes('filter=') && !svg.includes('foreignObject'), 'SVG uses Tiny 1.2 subset only');
@@ -631,10 +632,10 @@ async function integrationTests(tmpRoot) {
     t.host.send({ event: 'willAppear', action: ACTION, context: 'keyRB', payload: { settings: {}, width: 144, height: 144, controller: 'Keypad' } });
     await waitFor(() => {
       const img = t.lastImageSvg('keyRB');
-      return img.toLowerCase().includes('robloxplayerbeta') && />1[12][0-9]</.test(img) && img.includes('>PM<');
+      return img.toLowerCase().includes('robloxplayer') && />1[12][0-9]</.test(img) && img.includes('>PM<');
     }, 8000, 'Roblox PresentMon key face');
     const svgRb = t.lastImageSvg('keyRB');
-    ok(svgRb.toLowerCase().includes('robloxplayerbeta'), 'long Roblox process name is shown (shortened to fit)');
+    ok(svgRb.toLowerCase().includes('robloxplayer'), 'long Roblox process name is shown (shortened to fit)');
     ok(!svgRb.toLowerCase().includes('cefviewwing'), 'CefViewWing.exe is not shown on the key');
     t.host.send({ event: 'propertyInspectorDidAppear', action: ACTION, context: 'keyRB', payload: {} });
     t.host.send({ event: 'sendToPlugin', action: ACTION, context: 'pi-uuid', payload: { type: 'getStatus', keyContext: 'keyRB' } });
@@ -660,7 +661,7 @@ async function integrationTests(tmpRoot) {
     t.host.send({ event: 'willAppear', action: ACTION, context: 'keyRA', payload: { settings: {}, width: 144, height: 144, controller: 'Keypad' } });
     await waitFor(() => {
       const img = t.lastImageSvg('keyRA');
-      return img.toLowerCase().includes('robloxplayerbeta') && />11[0-9]</.test(img) && img.includes('>BUILTIN<');
+      return img.toLowerCase().includes('robloxplayer') && />11[0-9]</.test(img) && img.includes('>BUILTIN<');
     }, 8000, 'Roblox built-in key face');
     const svgRa = t.lastImageSvg('keyRA');
     ok(!svgRa.toLowerCase().includes('cefviewwing'), 'CefViewWing.exe is not shown in built-in mode');
@@ -691,7 +692,7 @@ async function integrationTests(tmpRoot) {
     t.host.send({ event: 'willAppear', action: ACTION, context: 'keyB', payload: { settings: { source: 'builtin' }, width: 144, height: 144, controller: 'Keypad' } });
     await waitFor(() => {
       const img = t.lastImageSvg('keyB');
-      return img.toLowerCase().includes('robloxplayerbeta') && />11[0-9]</.test(img) && img.includes('>BUILTIN<');
+      return img.toLowerCase().includes('robloxplayer') && />11[0-9]</.test(img) && img.includes('>BUILTIN<');
     }, 8000, 'built-in key face');
     t.host.send({ event: 'propertyInspectorDidAppear', action: ACTION, context: 'keyB', payload: {} });
     t.host.send({ event: 'sendToPlugin', action: ACTION, context: 'pi-uuid', payload: { type: 'getStatus', keyContext: 'keyB' } });

@@ -1,9 +1,9 @@
 @echo off
 setlocal EnableExtensions
-title FPS Monitor 1.1.0 - Installer
+title FPS Monitor 1.2.0 - Installer
 
-set "FM_VERSION=1.1.0"
-set "FM_ZIP_URL=https://github.com/MeltdownCore/streamdock-fps-monitor/releases/download/v1.1.0/FPS-Monitor-Plugin.zip"
+set "FM_VERSION=1.2.0"
+set "FM_ZIP_URL=https://github.com/MeltdownCore/streamdock-fps-monitor/releases/download/v1.2.0/FPS-Monitor-Plugin.zip"
 set "FM_LOCAL=%~dp0FPS-Monitor-Plugin.zip"
 set "FM_DOWNLOAD=%TEMP%\FPS-Monitor-Plugin-%FM_VERSION%.zip"
 set "FM_STAGE=%TEMP%\FPS-Monitor-Install-%FM_VERSION%"
@@ -12,7 +12,7 @@ set "FM_PLUGIN=%FM_DEST%\com.freebuff.streamdock.fpsmonitor.sdPlugin"
 set "FM_DOWNLOADED=0"
 
 echo ============================================================
-echo  FPS Monitor 1.1.0 - plugin installer for Stream Controller
+echo  FPS Monitor 1.2.0 - plugin installer for Stream Controller
 echo ============================================================
 echo.
 
@@ -39,8 +39,8 @@ echo Checking the local FPS-Monitor-Plugin.zip ...
 call :extract_check
 if "%FM_RC%"=="0" goto use_local
 echo.
-echo The local FPS-Monitor-Plugin.zip is not FPS Monitor 1.1.0.
-echo It will be ignored; downloading FPS Monitor 1.1.0 instead.
+echo The local FPS-Monitor-Plugin.zip is not FPS Monitor 1.2.0.
+echo It will be ignored; downloading FPS Monitor 1.2.0 instead.
 echo.
 goto download
 
@@ -52,7 +52,7 @@ goto install
 
 :download
 if exist "%FM_DOWNLOAD%" del /f /q "%FM_DOWNLOAD%" >nul 2>&1
-echo Downloading FPS Monitor 1.1.0 ...
+echo Downloading FPS Monitor 1.2.0 ...
 where curl.exe >nul 2>&1
 if errorlevel 1 goto download_ps
 curl.exe -fL --retry 2 --connect-timeout 20 -o "%FM_DOWNLOAD%" "%FM_ZIP_URL%"
@@ -79,7 +79,7 @@ if not exist "%FM_DEST%" goto dest_failed
 :dest_ready
 if exist "%FM_PLUGIN%" rmdir /s /q "%FM_PLUGIN%"
 if exist "%FM_PLUGIN%" goto locked
-echo Installing FPS Monitor 1.1.0 to:
+echo Installing FPS Monitor 1.2.0 to:
 echo   "%FM_PLUGIN%"
 echo.
 xcopy "%FM_STAGE%\com.freebuff.streamdock.fpsmonitor.sdPlugin" "%FM_PLUGIN%\" /E /I /Y /Q >nul
@@ -93,7 +93,7 @@ if "%FM_DOWNLOADED%"=="1" del /f /q "%FM_DOWNLOAD%" >nul 2>&1
 rmdir /s /q "%FM_STAGE%" >nul 2>&1
 
 echo.
-echo FPS Monitor 1.1.0 is installed.
+echo FPS Monitor 1.2.0 is installed.
 echo.
 echo NEXT STEPS
 echo   1. Start Stream Controller again.
@@ -137,7 +137,7 @@ pause
 exit /b 1
 
 :version_mismatch
-echo [ERROR] The downloaded package is not FPS Monitor 1.1.0.
+echo [ERROR] The downloaded package is not FPS Monitor 1.2.0.
 echo Run this installer again later.
 echo.
 pause

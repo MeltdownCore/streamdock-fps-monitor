@@ -43,10 +43,10 @@ function renderSvg(data) {
   const style = settings.style || 'area';
   const scale = resolveScale(settings.scale, samples);
   const title = data.title || formatFps(active ? data.fps : 0);
-  const processName = data.processName ? formatProcess(data.processName, 18) : '';
+  const processName = data.processName ? formatProcess(data.processName, 13) : '';
 
   // Graph geometry in a 144 x 144 design space.
-  const gx0 = 12, gx1 = 132, gy0 = 93, gy1 = 128;
+  const gx0 = 8, gx1 = 136, gy0 = 83, gy1 = 135;
   const gw = gx1 - gx0, gh = gy1 - gy0;
   const n = Math.max(2, samples.length);
   const xAt = (i) => gx0 + (n <= 1 ? gw : (i / (n - 1)) * gw);
@@ -98,15 +98,13 @@ function renderSvg(data) {
     }
   }
 
-  // Small scale value at the top-right of the graph.
+  // Small scale value just above the top-right of the graph.
   const scaleLabel = scale >= 1000 ? '1k' : String(scale);
-  graph += `<text x="${gx1}" y="${gy0 - 4}" font-family="Segoe UI, Arial, sans-serif" font-size="8" fill="#475569" text-anchor="end">${scaleLabel}</text>`;
+  graph += `<text x="${gx1}" y="${gy0 - 3}" font-family="Segoe UI, Arial, sans-serif" font-size="8" fill="#475569" text-anchor="end">${scaleLabel}</text>`;
 
   // Big number and status lines.
   let mainText = title;
   let subText = processName;
-  let smallNote = '';
-  const bigSize = mainText.length >= 4 ? 38 : (mainText.length === 3 ? 46 : 52);
   if (!active) {
     if (state === 'waiting') {
       mainText = '—';
@@ -131,26 +129,27 @@ function renderSvg(data) {
       subText = 'Starting';
     }
   }
-  const mainSize = mainText.length >= 5 ? 30 : (mainText.length === 4 ? 36 : (mainText.length === 3 ? 44 : 52));
+  // Bigger number: 68 px for 1-2 characters, 58 for 3, 46 for 4, 36 for 5+.
+  const mainSize = mainText.length >= 5 ? 36 : (mainText.length === 4 ? 46 : (mainText.length === 3 ? 58 : 68));
   const mainColor = active ? accent : (state === 'needs_admin' || state === 'error' ? '#f87171' : '#cbd5e1');
-  const yMain = active ? 60 : 58;
+  const yMain = 72;
 
   let svg = '';
   svg += `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 144 144">`;
   svg += `<rect x="0" y="0" width="144" height="144" rx="16" fill="${BG}"/>`;
   svg += `<rect x="1" y="1" width="142" height="142" rx="15" fill="none" stroke="${BORDER}" stroke-width="2"/>`;
   // Accent strip at the top edge.
-  svg += `<rect x="12" y="9" width="26" height="3" rx="1.5" fill="${dimAccent}"/>`;
-  // "FPS" label and source/span label.
-  svg += `<text x="12" y="26" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="bold" fill="${LABEL}">FPS</text>`;
+  svg += `<rect x="10" y="6" width="24" height="3" rx="1.5" fill="${dimAccent}"/>`;
+  // Compact header: "FPS", game name / status, and source/span label.
+  svg += `<text x="10" y="20" font-family="Segoe UI, Arial, sans-serif" font-size="9" font-weight="bold" fill="${LABEL}">FPS</text>`;
   const topRight = data.sourceLabel ? String(data.sourceLabel).toUpperCase() : (span + 'S');
-  svg += `<text x="132" y="26" font-family="Segoe UI, Arial, sans-serif" font-size="8" fill="${MUTED}" text-anchor="end">${escapeXml(topRight)}</text>`;
-  svg += `<text x="12" y="${yMain}" font-family="Segoe UI, Arial, sans-serif" font-size="${mainSize}" font-weight="bold" fill="${mainColor}">${escapeXml(mainText)}</text>`;
+  svg += `<text x="135" y="20" font-family="Segoe UI, Arial, sans-serif" font-size="8" fill="${MUTED}" text-anchor="end">${escapeXml(topRight)}</text>`;
   if (active && processName) {
-    svg += `<text x="12" y="80" font-family="Segoe UI, Arial, sans-serif" font-size="9" fill="${LABEL}">${escapeXml(processName)}</text>`;
+    svg += `<text x="34" y="20" font-family="Segoe UI, Arial, sans-serif" font-size="9" fill="${LABEL}">${escapeXml(processName)}</text>`;
   } else if (subText) {
-    svg += `<text x="12" y="80" font-family="Segoe UI, Arial, sans-serif" font-size="9" fill="${state === 'ok' ? LABEL : '#7c8aa0'}">${escapeXml(subText)}</text>`;
+    svg += `<text x="34" y="20" font-family="Segoe UI, Arial, sans-serif" font-size="9" fill="${state === 'ok' ? LABEL : '#7c8aa0'}">${escapeXml(subText)}</text>`;
   }
+  svg += `<text x="9" y="${yMain}" font-family="Segoe UI, Arial, sans-serif" font-size="${mainSize}" font-weight="bold" fill="${mainColor}">${escapeXml(mainText)}</text>`;
   svg += graph;
   svg += `</svg>`;
   return svg;
